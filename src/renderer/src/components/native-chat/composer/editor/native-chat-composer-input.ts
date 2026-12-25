@@ -144,10 +144,10 @@ export type NativeChatMentionToken = string | OrchestrationAgentReference
 
 /** The draft after picking `path` under `@`. A member's token (a bot's, a room's `@Name`) goes in
  *  through the editor first, with the space that separates it from a preceding word, as its own
- *  undo step and over exactly the `@query` it replaces; the commit that follows then finds the
- *  text already in place. With no editor, the commit's write alone puts the token in, which still makes
- *  a bot's pill (mid-IME the editor takes nothing). A file's `@path` is left to that commit as
- *  plain text. */
+ *  undo step and over exactly the `@query` it replaces; the draft is then the editor's own text, as
+ *  a pill can rename itself while it goes in. With no editor, the commit's write alone puts the
+ *  token in, which still makes a bot's pill (mid-IME the editor takes nothing). A file's `@path` is
+ *  left to that commit as plain text. */
 export function applyNativeChatMention(
   input: NativeChatComposerInput | null,
   text: string,
@@ -169,6 +169,9 @@ export function applyNativeChatMention(
   const result = replaceMentionRange(text, start, at, token ?? formatNativeChatFileReference(path))
   if (token && result.draft !== text) {
     insertMentionToken(input, text, start, at, token, agent)
+    if (input && input.value !== text) {
+      return { draft: input.value, caret: input.selectionStart ?? input.value.length }
+    }
   }
   return result
 }

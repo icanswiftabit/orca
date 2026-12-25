@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { renderHook } from '@testing-library/react'
 import { Node } from '@tiptap/core'
 import { Editor } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
@@ -9,6 +10,18 @@ import {
   promptDocument
 } from '../../../../../../shared/native-chat/input/composer/dom/bot-mention'
 import { createPromptTextMapping } from '../../../../../../shared/native-chat/input/composer/dom/prompt-text'
+import {
+  openNativeChatEditDraft,
+  readNativeChatComposerDraft
+} from '../../drafts/native-chat-composer-draft-store'
+import {
+  writeNativeChatDraftCache,
+  writeNativeChatDraftDocument
+} from '../../drafts/native-chat-draft-views'
+import { useNativeChatPickerCompletion } from '../pickers/use-native-chat-picker-completion'
+import { nativeChatPromptExtensions } from './native-chat-prompt-extensions'
+import { createNativeChatPromptInput } from './native-chat-prompt-input-adapter'
+import { createPromptTextPositionTracking } from './native-chat-prompt-text-position'
 import { nativeChatPromptPillKey } from './native-chat-prompt-pill-keys'
 import { BOT_MENTION_NODE } from './native-chat-prompt-document-text'
 
@@ -58,4 +71,62 @@ it('round-trips raw UTF-16 offsets and edits each mention as a single atom', () 
   editor.commands.setTextSelection(4)
   expect(nativeChatPromptPillKey(editor.view, 'Delete')).toBe(true)
   expect(promptText(editor.state.doc)).toBe(`😀  @Name\n${rest}`)
+})
+
+it('keeps a picked agent and its saved draft when its pill renames itself while going in', () => {
+  const scopeKey = 'queued-edit:rename'
+  openNativeChatEditDraft(scopeKey, { text: 'ask @sco', images: [] })
+  const live = new Editor({
+    extensions: nativeChatPromptExtensions(),
+    content: promptDocument('ask @sco')
+  })
+  editor = live
+  const input = createNativeChatPromptInput({
+    editor: live,
+    scopeKey,
+    adopted: { current: undefined },
+    applyPosition: () => {},
+    textPositions: createPromptTextPositionTracking()
+  })
+  live.on('update', () => {
+    writeNativeChatDraftDocument(scopeKey, input.value, live.getJSON())
+    live.state.doc.descendants((node, position) => {
+      if (node.attrs.label === 'scout') {
+        live.view.dispatch(live.state.tr.setNodeAttribute(position, 'label', 'Relay › scout'))
+      }
+    })
+  })
+  const { result } = renderHook(() =>
+    useNativeChatPickerCompletion({
+      agent: 'claude',
+      terminalTabId: 'tab',
+      draft: 'ask @sco',
+      caret: 8,
+      autocomplete: { mode: 'none' },
+      disabledRef: { current: false },
+      skillOriginRef: { current: null },
+      textareaRef: { current: input },
+      isComposing: () => false,
+      setDraft: (text) => writeNativeChatDraftCache(scopeKey, text),
+      setCaret: () => {},
+      setActiveSuggestion: () => {},
+      clearDismissed: () => {}
+    })
+  )
+  input.setSelectionRange(8, 8)
+  result.current.completeMention('', { label: 'scout', address: 'a1', hostKey: 'local' }, 4)
+
+  const line = [
+    { type: 'text', text: 'ask ' },
+    {
+      type: 'nativeChatAgentReference',
+      attrs: { label: 'Relay › scout', address: 'a1', hostKey: 'local', agentType: '' }
+    },
+    { type: 'text', text: ' ' }
+  ]
+  expect(live.getJSON().content?.[0].content).toEqual(line)
+  expect(readNativeChatComposerDraft(scopeKey)).toMatchObject({
+    text: 'ask @Relay › scout (Orca agent a1) ',
+    document: { content: [{ content: line }] }
+  })
 })
