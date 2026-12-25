@@ -20,7 +20,14 @@ import {
   SLACK_MENTION_HREF,
   type SlackPeople
 } from '../../../../shared/connectors/slack-message-markup'
+import { nativeChatAnswerMentionFinder } from '../../../../shared/native-chat/transcript/messages/native-chat-answer-mentions'
+import { drawAnswerMentions, NativeChatAnswerAgentsContext } from './native-chat-answer-mentions'
+import { NativeChatMarkdownCodeBlockContext } from './markdown/native-chat-markdown-code-block-context'
 import { showSlackMentionTokens } from '../../../../shared/connectors/slack-mention-tokens'
+
+/** Who a text's mentions may name: `names` after an `@`, and an answer's `agents`, whose paths are
+ *  drawn (`nativeChatAnswerAgents`). */
+export type NativeChatMentioned = { names: readonly string[]; agents: string }
 
 /** Room member names whose `@Name` mentions render as chips in this chat's messages. */
 export const NativeChatMentionNamesContext = createContext<readonly string[] | null>(null)
@@ -46,10 +53,16 @@ function withBoundBotMentions(
     : null
 }
 
-/** `withBoundBotMentions` for the names this chat knows. */
-export function useNativeChatMentionNames(content: string): readonly string[] | null {
-  const names = useContext(NativeChatMentionNamesContext)
-  return useMemo(() => withBoundBotMentions(names, content), [names, content])
+/** `withBoundBotMentions` for the names this chat knows, and the agents this answer may name. */
+export function useNativeChatMentioned(content: string): NativeChatMentioned | null {
+  const known = useContext(NativeChatMentionNamesContext)
+  const agents = useContext(NativeChatAnswerAgentsContext)
+  const names = useMemo(() => withBoundBotMentions(known, content), [known, content])
+  // Held while an answer streams: a new value would rebuild everything it has drawn.
+  return useMemo(
+    () => (names || agents ? { names: names ?? NO_NAMES, agents } : null),
+    [names, agents]
+  )
 }
 
 /** A picked chat's current title in a sent message, looked up by id; a chat gone from the bot's list
@@ -67,6 +80,8 @@ export const NativeChatMentionEveryoneContext = createContext(true)
 // Hast property sanitize must let through to the span renderer.
 const MENTION_PROPERTY = 'dataOrcaMention'
 const BOT_CHAT_PROPERTY = 'dataOrcaBotChat'
+const AGENT_PATH_PROPERTY = 'dataOrcaAgentPath'
+const UNFINISHED_PROPERTY = 'dataOrcaMentionUnfinished'
 const SKIPPED = new Set([
   'code',
   'inlineCode',
@@ -77,11 +92,11 @@ const SKIPPED = new Set([
   'inlineMath'
 ])
 
-type MarkdownNode = {
+export type MarkdownNode = {
   type: string
   value?: string
   position?: { start?: { offset?: number }; end?: { offset?: number } }
-  data?: { hName?: string; hProperties?: Record<string, string> }
+  data?: { hName?: string; hProperties?: Record<string, string>; hChildren?: unknown[] }
   children?: MarkdownNode[]
 }
 
@@ -95,6 +110,30 @@ function mentionNode(text: string, chat?: string, bot = false): MarkdownNode {
         [MENTION_PROPERTY]: bot ? 'bot' : 'true',
         ...(chat ? { [BOT_CHAT_PROPERTY]: chat } : {})
       }
+    }
+  }
+}
+
+/** An answer's name for an agent. The path before it is drawn by CSS from an attribute, so selecting,
+ *  copying, quoting and Find still see the agent's own words. */
+function agentMentionNode(text: string, before: string, unfinished: boolean): MarkdownNode {
+  const at = text.startsWith('@') ? '@' : ''
+  const state: Record<string, string> = unfinished ? { [UNFINISHED_PROPERTY]: 'true' } : {}
+  return {
+    type: 'text',
+    value: text,
+    data: {
+      hName: 'span',
+      hProperties: { [MENTION_PROPERTY]: 'agent', ...state },
+      hChildren: [
+        ...(at ? [{ type: 'text', value: at }] : []),
+        {
+          type: 'element',
+          tagName: 'span',
+          properties: { [AGENT_PATH_PROPERTY]: at ? before : `@${before}`, ...state },
+          children: [{ type: 'text', value: text.slice(at.length) }]
+        }
+      ]
     }
   }
 }
@@ -164,8 +203,19 @@ const MENTION_CHIP = 'rounded-sm bg-accent px-0.5 font-medium text-foreground'
 function MentionSpan({
   node: _node,
   'data-orca-bot-chat': chat,
+  'data-orca-mention-unfinished': unfinished,
   ...props
-}: SpanProps & { 'data-orca-bot-chat'?: string }): React.JSX.Element {
+}: SpanProps & {
+  'data-orca-bot-chat'?: string
+  'data-orca-mention-unfinished'?: string
+}): React.JSX.Element {
+  const { growing } = useContext(NativeChatMarkdownCodeBlockContext)
+  if (unfinished && growing) {
+    return <span>{props.children}</span>
+  }
+  if ('data-orca-agent-path' in props) {
+    return <span {...props} className="before:content-[attr(data-orca-agent-path)]" />
+  }
   if (chat) {
     return <BotChatMentionChip {...props} chat={chat} />
   }
@@ -203,21 +253,28 @@ function BotChatMentionChip({
 /** Chips room members' `@Name`s; with `slackMentions`, a Slack message's drawn mentions too; with
  *  `slackPeople`, Slack's mention tokens. */
 export function createNativeChatMentionExtension(
-  names: readonly string[],
+  { names, agents }: NativeChatMentioned,
   everyone = true,
   slackMentions = false,
   slackPeople: SlackPeople | null = null
 ): Pick<CommentMarkdownExtension, 'remarkPlugins' | 'sanitizeAttributes' | 'components'> {
+  const findAgents = agents ? nativeChatAnswerMentionFinder(agents) : null
   return {
     remarkPlugins: [
       () => (tree: MarkdownNode, file: { value: unknown }) => {
+        // First, so a path starting with a bot's name isn't cut to that bot's mention.
+        if (findAgents) {
+          drawAnswerMentions(tree, String(file.value), findAgents, agentMentionNode)
+        }
         if (slackPeople) {
           showSlackMentionTokens(tree, slackPeople, mentionNode)
         }
         splitMentions(tree, names, everyone, String(file.value), slackMentions)
       }
     ],
-    sanitizeAttributes: { span: [MENTION_PROPERTY, BOT_CHAT_PROPERTY] },
+    sanitizeAttributes: {
+      span: [MENTION_PROPERTY, BOT_CHAT_PROPERTY, AGENT_PATH_PROPERTY, UNFINISHED_PROPERTY]
+    },
     components: { span: MentionSpan }
   }
 }

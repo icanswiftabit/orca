@@ -51,7 +51,8 @@ import {
   createNativeChatMentionExtension,
   NativeChatMentionEveryoneContext,
   NativeChatSlackPeopleContext,
-  useNativeChatMentionNames
+  useNativeChatMentioned,
+  type NativeChatMentioned
 } from '../native-chat-markdown-mentions'
 import type { SlackPeople } from '../../../../../shared/connectors/slack-message-markup'
 import { NativeChatLinkPeekContext } from '../links/previews/native-chat-link-peek-context'
@@ -97,7 +98,7 @@ type NativeChatMarkdownProps = Omit<
   renderImages?: boolean
 }
 
-const NO_NAMES: readonly string[] = []
+const NO_ONE: NativeChatMentioned = { names: [], agents: '' }
 
 const renderNativeChatCarouselImage: CommentMarkdownCarouselImageRenderer = (image) => (
   <NativeChatMarkdownImage src={image.src} alt={image.alt} />
@@ -106,16 +107,16 @@ const renderNativeChatCarouselImage: CommentMarkdownCarouselImageRenderer = (ima
 /** Every chat surface rewrites `file:` destinations before sanitize can drop them. */
 function withFileDestinations(
   visualExtension: CommentMarkdownExtension | undefined,
-  mentionNames: readonly string[] | null,
+  mentioned: NativeChatMentioned | null,
   everyone = true,
   slackMentions = false,
   slackPeople: SlackPeople | null = null
 ): CommentMarkdownExtension {
-  const names = mentionNames ?? (slackMentions || slackPeople ? NO_NAMES : null)
-  const mentions = names
+  const who = mentioned ?? (slackMentions || slackPeople ? NO_ONE : null)
+  const mentions = who
     ? createNativeChatMentionExtension(
-        names,
-        everyone && names.length > 0,
+        who,
+        everyone && who.names.length > 0,
         slackMentions,
         slackPeople
       )
@@ -252,7 +253,7 @@ function NativeChatMarkdownImageFallback({
 function createNativeChatImageExtension(
   visualExtension: CommentMarkdownExtension | undefined,
   onLinkClick: CommentMarkdownLinkClickHandler | undefined,
-  mentionNames: readonly string[] | null,
+  mentioned: NativeChatMentioned | null,
   everyone: boolean,
   slackMentions: boolean,
   slackPeople: SlackPeople | null,
@@ -262,7 +263,7 @@ function createNativeChatImageExtension(
   const Anchor = createDocumentCommentMarkdownComponents(onLinkClick, undefined, renderImages).a
   const chat = withFileDestinations(
     visualExtension,
-    mentionNames,
+    mentioned,
     everyone,
     slackMentions,
     slackPeople
@@ -351,7 +352,7 @@ export function NativeChatMarkdown({
   const onLinkClick = useNativeChatLinkClick()
   const wordFadeArmed = useWordFadeArmed(fadeFrom !== undefined && fadeAnimates)
   const visualExtension = useNativeChatVisualMarkdownExtension(visualMessageId)
-  const mentionNames = useNativeChatMentionNames(content)
+  const mentioned = useNativeChatMentioned(content)
   const everyone = useContext(NativeChatMentionEveryoneContext)
   // A Slack message's drawn form has its tokens drawn already.
   const chatSlackPeople = useContext(NativeChatSlackPeopleContext)
@@ -361,7 +362,7 @@ export function NativeChatMarkdown({
       createNativeChatImageExtension(
         visualExtension,
         onLinkClick,
-        mentionNames,
+        mentioned,
         everyone,
         slackMentions,
         slackPeople,
@@ -370,7 +371,7 @@ export function NativeChatMarkdown({
       ),
     [
       everyone,
-      mentionNames,
+      mentioned,
       onLinkClick,
       renderImages,
       slackMentions,
