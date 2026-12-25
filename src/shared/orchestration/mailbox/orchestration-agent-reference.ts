@@ -46,6 +46,15 @@ export function agentReferencesAt(text: string): { address: string; start: numbe
     : []
 }
 
+/** The labels `text`'s routing lines name, as its `@label` mentions read once drawn. */
+export function agentReferenceNoteLabels(text: string): string[] {
+  return [
+    ...text.matchAll(
+      /\[Orca agent "((?:\\.|[^"\\\n])+)": \S+ — message it with orca orchestration /g
+    )
+  ].map(([, label]) => label.replace(/\\(.)/g, '$1'))
+}
+
 /** The routing line a sent message ends with, one per mentioned agent. */
 export function agentReferenceNote(label: string, address: string): string {
   return `[Orca agent "${label}": ${address} — message it with orca orchestration send --to ${address} --subject '<topic>' --body '<message>']`

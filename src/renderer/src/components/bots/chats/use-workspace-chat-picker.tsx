@@ -19,6 +19,8 @@ import {
 } from '../../../../../shared/agent-session/identity/orca-session-address'
 import { chatPaneKeySessionId } from '../../../../../shared/agent-session/view/chat-pane-address'
 import type { Bot } from '../../../../../shared/bot-types'
+import { botChatIdLabel } from '../../../../../shared/bots/turns/bot-mention-context'
+import { ellipsizeCodeUnits } from '../../../../../shared/text/surrogate-safe-text-slice'
 import { isBotGroupMemberSession } from '../../../../../shared/bots/bot-group'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -31,10 +33,13 @@ import {
   type NativeChatMentionChat,
   type NativeChatMentionChatsView
 } from '../../native-chat/native-chat-mention-chats'
-import { useBotNestedWorkspaceIds } from './use-bot-nested-workspaces'
+import { useBotNestedWorkspaces, useSidebarWorkspacePath } from './use-bot-nested-workspaces'
+import type { WorkspaceChatPlace } from './use-workspace-chat-path'
 import { useBotHostLabel } from '../hosts/use-bot-host-label'
 
 const READ_TIMEOUT_MS = 15_000
+/** Short enough that the workspace's name stays in view before it. */
+const OWN_STEP_TITLE_MAX = 24
 
 type Read = { hostId: ExecutionHostId } & (
   | { status: 'loading' }
@@ -125,7 +130,8 @@ export function useWorkspaceChatPicker(
           : hostBots.filter((bot) => bot.id === viewing),
     [hostId, watched, hostBots, viewing]
   )
-  const nestedIds = useBotNestedWorkspaceIds(nesting)
+  const nested = useBotNestedWorkspaces(nesting)
+  const sidebarPath = useSidebarWorkspacePath(watched.length > 0, hostId)
   const offered = useMemo(() => {
     const homes = new Set(
       hostBots.flatMap(({ folderWorkspaceId: id }) => (id ? [folderWorkspaceKey(id)] : []))
@@ -154,27 +160,43 @@ export function useWorkspaceChatPicker(
     if (hostId === null || shown?.chats.status !== 'ready' || shown.botId !== viewing) {
       return shown
     }
-    const nested = offered
-      .filter(({ row }) => nestedIds.get(shown.botId)?.has(row.worktreeId))
+    const under = offered
+      .filter(({ row }) => nested.get(shown.botId)?.has(row.worktreeId))
       .map((chat) => nestedChat(workspaceChat(chat, hostId, t, intlLocale), chat.row))
-    return nested.length === 0
+    return under.length === 0
       ? shown
-      : { ...shown, chats: { status: 'ready', chats: [...shown.chats.chats, ...nested] } }
-  }, [bots, hostId, viewing, offered, nestedIds, t, intlLocale])
+      : { ...shown, chats: { status: 'ready', chats: [...shown.chats.chats, ...under] } }
+  }, [bots, hostId, viewing, offered, nested, t, intlLocale])
 
   const { offers } = bots
+  const places = useMemo(
+    () =>
+      new Map(
+        offered
+          .filter(({ address }) => watched.includes(address))
+          .map((chat): [string, WorkspaceChatPlace] => {
+            const { worktreeId } = chat.row
+            const bot = hostBots.find(({ id }) => nested.get(id)?.has(worktreeId)) ?? null
+            const workspaces = bot && nested.get(bot.id)?.get(worktreeId)
+            return [
+              chat.address,
+              {
+                bot,
+                workspaces: workspaces ?? sidebarPath(worktreeId),
+                own: ownStep(chat, offered)
+              }
+            ]
+          })
+      ),
+    [offered, watched, hostBots, nested, sidebarPath]
+  )
+  const agentPlace = useCallback((address: string) => places.get(address) ?? null, [places])
   const agentList = useCallback(
     (address: string): string | null => {
-      const chat = watched.includes(address) && offered.find((entry) => entry.address === address)
-      if (!chat) {
-        return null
-      }
-      const owner = hostBots.find(
-        ({ id }) => offers(id) && nestedIds.get(id)?.has(chat.row.worktreeId)
-      )
-      return owner?.id ?? WORKSPACE_CHATS_ID
+      const place = places.get(address)
+      return place ? (place.bot && offers(place.bot.id) ? place.bot.id : WORKSPACE_CHATS_ID) : null
     },
-    [watched, offered, hostBots, offers, nestedIds]
+    [places, offers]
   )
 
   return useMemo(() => {
@@ -201,6 +223,7 @@ export function useWorkspaceChatPicker(
       },
       view,
       agentList,
+      agentPlace,
       watchAgent,
       shown: chats
         ? {
@@ -217,7 +240,20 @@ export function useWorkspaceChatPicker(
         }
       }
     }
-  }, [bots, hostId, name, chats, botShown, viewing, read, request, view, agentList, watchAgent])
+  }, [
+    bots,
+    hostId,
+    name,
+    chats,
+    botShown,
+    viewing,
+    read,
+    request,
+    view,
+    agentList,
+    agentPlace,
+    watchAgent
+  ])
 }
 
 const isWorkspaces = (id: string | null): boolean => id === WORKSPACE_CHATS_ID
@@ -226,14 +262,32 @@ type Translate = ReturnType<typeof useTranslate>
 type OfferedChat = { row: AgentConversationRow; address: string }
 type WorkspaceChat = NativeChatMentionChat & { line: string }
 
+const titleOf = (row: AgentConversationRow): string => row.title?.replace(/\s+/g, ' ').trim() ?? ''
+
+/** The workspace's name; the chat's title, or its id where that is shared too, only when the
+ *  workspace has another chat. */
+function ownStep({ row, address }: OfferedChat, offered: readonly OfferedChat[]): string {
+  const others = offered.filter(
+    (chat) => chat.row.worktreeId === row.worktreeId && chat.address !== address
+  )
+  if (others.length === 0) {
+    return row.workspace
+  }
+  const title = titleOf(row)
+  const told =
+    title && title !== row.workspace && others.every((chat) => titleOf(chat.row) !== title)
+      ? ellipsizeCodeUnits(title, OWN_STEP_TITLE_MAX)
+      : botChatIdLabel(row.orcaSessionId ?? address)
+  return `${row.workspace} · ${told}`
+}
+
 function workspaceChat(
   { row, address }: OfferedChat,
   hostId: ExecutionHostId,
   t: Translate,
   intlLocale: string
 ): WorkspaceChat {
-  const named = row.title?.replace(/\s+/g, ' ').trim()
-  const title = named || t('bots.chats.untitled', 'New chat')
+  const title = titleOf(row) || t('bots.chats.untitled', 'New chat')
   const branch = row.branch ? branchDisplayName(row.branch) : ''
   const detail = [row.repo, branch === row.workspace ? '' : branch].filter(Boolean).join(' · ')
   return {
@@ -246,7 +300,8 @@ function workspaceChat(
     time: row.updatedAt > 0 ? formatUiShortTimeAgo(row.updatedAt, intlLocale) : null,
     plain: false,
     reference: {
-      label: named && named !== row.workspace ? `${row.workspace} · ${named}` : row.workspace,
+      // The pill puts the workspace's whole path here once it stands in the draft.
+      label: row.workspace,
       address,
       hostKey: hostId,
       agentType: row.agent ?? undefined

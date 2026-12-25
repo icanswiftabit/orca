@@ -6,6 +6,7 @@ import {
   agentReferencesAt,
   type OrchestrationAgentReference
 } from '../../../../shared/orchestration/mailbox/orchestration-agent-reference'
+import type { WorkspaceChatPlace } from '../bots/chats/use-workspace-chat-path'
 import type { NativeChatRoomMention } from './composer/native-chat-composer-types'
 
 /** Workspaces' place among the bot ids chats open under; the colon keeps it from being a bot's. */
@@ -64,7 +65,9 @@ export type NativeChatBotChatPicker = {
   /** The list an agent pill's chat is changed in: the bot its workspace is nested under, else
    *  Workspaces; null when it isn't an open chat here. Answers only for watched pills. */
   agentList?: (address: string) => string | null
-  /** Keeps `agentList` answering for a pill until the returned release. */
+  /** Where that chat's workspace is nested, for the pill's path; null as for `agentList`. */
+  agentPlace?: (address: string) => WorkspaceChatPlace | null
+  /** Keeps `agentList` and `agentPlace` answering for a pill until the returned release. */
   watchAgent?: (address: string) => () => void
   /** What picking `chat` (null: the bot alone) puts in the draft. */
   token: (botId: string, chat: NativeChatMentionChat | null) => string

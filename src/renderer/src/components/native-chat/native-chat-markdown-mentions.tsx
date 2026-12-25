@@ -1,4 +1,10 @@
-import { createContext, useContext, type ComponentPropsWithoutRef, type ReactNode } from 'react'
+import {
+  createContext,
+  useContext,
+  useMemo,
+  type ComponentPropsWithoutRef,
+  type ReactNode
+} from 'react'
 import type { ExtraProps } from 'react-markdown'
 import type { CommentMarkdownExtension } from '@/components/comment-markdown/CommentMarkdown'
 import { botGroupMentionSegments } from '../../../../shared/bots/groups/bot-group-mention-segments'
@@ -8,6 +14,7 @@ import {
   botMentionLabel,
   botMentionTokens
 } from '../../../../shared/bots/turns/bot-mention-context'
+import { agentReferenceNoteLabels } from '../../../../shared/orchestration/mailbox/orchestration-agent-reference'
 import { BOT_ADDRESS_PREFIX } from '../../../../shared/bot-roster'
 import {
   SLACK_MENTION_HREF,
@@ -20,11 +27,16 @@ export const NativeChatMentionNamesContext = createContext<readonly string[] | n
 
 const NO_NAMES: readonly string[] = []
 
-/** The names to chip, or none at all; text holding a picked bot's token chips it with no names. */
-export function withBoundBotMentions(
+/** The names to chip, or none at all: the room's, and the agents the text's routing lines name; text
+ *  holding a picked bot's token chips it with no names. */
+function withBoundBotMentions(
   names: readonly string[] | null,
   content: string
 ): readonly string[] | null {
+  const agents = agentReferenceNoteLabels(content)
+  if (agents.length > 0) {
+    return [...(names ?? NO_NAMES), ...agents]
+  }
   if (names?.length) {
     return names
   }
@@ -32,6 +44,12 @@ export function withBoundBotMentions(
     content.includes(`](${BOT_CHAT_MENTION_PREFIX}`)
     ? NO_NAMES
     : null
+}
+
+/** `withBoundBotMentions` for the names this chat knows. */
+export function useNativeChatMentionNames(content: string): readonly string[] | null {
+  const names = useContext(NativeChatMentionNamesContext)
+  return useMemo(() => withBoundBotMentions(names, content), [names, content])
 }
 
 /** A picked chat's current title in a sent message, looked up by id; a chat gone from the bot's list

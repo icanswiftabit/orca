@@ -50,9 +50,8 @@ import { NativeChatLinkPeek } from '../links/previews/NativeChatLinkPeek'
 import {
   createNativeChatMentionExtension,
   NativeChatMentionEveryoneContext,
-  NativeChatMentionNamesContext,
   NativeChatSlackPeopleContext,
-  withBoundBotMentions
+  useNativeChatMentionNames
 } from '../native-chat-markdown-mentions'
 import type { SlackPeople } from '../../../../../shared/connectors/slack-message-markup'
 import { NativeChatLinkPeekContext } from '../links/previews/native-chat-link-peek-context'
@@ -352,7 +351,7 @@ export function NativeChatMarkdown({
   const onLinkClick = useNativeChatLinkClick()
   const wordFadeArmed = useWordFadeArmed(fadeFrom !== undefined && fadeAnimates)
   const visualExtension = useNativeChatVisualMarkdownExtension(visualMessageId)
-  const mentionNames = withBoundBotMentions(useContext(NativeChatMentionNamesContext), content)
+  const mentionNames = useNativeChatMentionNames(content)
   const everyone = useContext(NativeChatMentionEveryoneContext)
   // A Slack message's drawn form has its tokens drawn already.
   const chatSlackPeople = useContext(NativeChatSlackPeopleContext)

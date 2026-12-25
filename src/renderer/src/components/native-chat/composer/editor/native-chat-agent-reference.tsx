@@ -9,7 +9,11 @@ import {
 import { Users } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
-import { NativeChatBotChatPickerContext } from '../../native-chat-room-context'
+import { useWorkspaceChatPath } from '../../../bots/chats/use-workspace-chat-path'
+import {
+  NativeChatBotChatPickerContext,
+  NativeChatBotMentionTargetContext
+} from '../../native-chat-room-context'
 import { NativeChatBotChatChooser } from './NativeChatBotChatChooser'
 import { useNativeChatPillChooser } from './use-native-chat-pill-chooser'
 import { NativeChatPromptPill } from './NativeChatPromptPill'
@@ -19,14 +23,38 @@ import {
 } from '../../../../../../shared/orchestration/mailbox/orchestration-agent-reference'
 import { closeHistory } from '@tiptap/pm/history'
 
+/** Between a path's steps, in the label as on the pill. */
+const PATH_SEPARATOR = ' › '
+
 function AgentReferencePill({ node, selected, editor, getPos }: NodeViewProps): React.JSX.Element {
   const t = useTranslate()
-  const label = String(node.attrs.label)
+  const stored = String(node.attrs.label)
   const agentType = String(node.attrs.agentType ?? '')
   const address = String(node.attrs.address)
   const picker = useContext(NativeChatBotChatPickerContext)
   const watchAgent = picker?.watchAgent
   useEffect(() => watchAgent?.(address), [watchAgent, address])
+  const place = picker?.agentPlace?.(address) ?? null
+  const path = useWorkspaceChatPath(place)
+  const label = path?.join(PATH_SEPARATOR) ?? stored
+  // The sent text and later restores read the path from the pill; not an edit, so undo skips it.
+  useEffect(() => {
+    const pos = getPos()
+    if (
+      label === stored ||
+      typeof pos !== 'number' ||
+      !editor.isEditable ||
+      editor.view.composing
+    ) {
+      return
+    }
+    editor.view.dispatch(
+      editor.state.tr.setNodeAttribute(pos, 'label', label).setMeta('addToHistory', false)
+    )
+  }, [label, stored, editor, getPos])
+  const [first = '', ...rest] = path ?? stored.split(PATH_SEPARATOR)
+  const last = rest.pop()
+  const target = useContext(NativeChatBotMentionTargetContext)(place?.bot?.id ?? '')
   const listId = picker?.agentList?.(address) ?? null
   const chooser = useNativeChatPillChooser({ editor, node, getPos }, picker, listId ?? '')
   const pill = (trailing?: ReactNode) => (
@@ -34,9 +62,15 @@ function AgentReferencePill({ node, selected, editor, getPos }: NodeViewProps): 
       icon={Users}
       // The agent's logo where it was picked from a list that knows it; older drafts keep the generic icon.
       avatar={
-        agentType ? <AgentTypeIcon agentType={agentType} size={12} className="size-3" /> : undefined
+        (place?.bot && target?.avatar) ??
+        (agentType ? (
+          <AgentTypeIcon agentType={agentType} size={12} className="size-3" />
+        ) : undefined)
       }
-      label={label}
+      label={first}
+      middle={rest}
+      detail={last}
+      title={label}
       spokenLabel={t('components.native-chat.composer.agentPillLabel', 'Agent: {{name}}', {
         name: label
       })}

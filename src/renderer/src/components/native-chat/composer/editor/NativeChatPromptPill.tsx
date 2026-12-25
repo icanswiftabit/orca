@@ -1,6 +1,7 @@
-import type { ReactNode } from 'react'
+import { Fragment, type ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
+import { cn } from '@/lib/class-names'
 
 export function NativeChatPromptPill({
   icon: Icon,
@@ -9,6 +10,7 @@ export function NativeChatPromptPill({
   spokenLabel,
   muted = false,
   selected,
+  middle,
   detail,
   trailing,
   ...badgeProps
@@ -23,7 +25,10 @@ export function NativeChatPromptPill({
   muted?: boolean
   selected: boolean
   title?: string
-  /** What the pill names inside its label's owner, after `›` (a bot's chat); only it is cut short. */
+  /** Steps between the label and `detail`, as in a path. They are cut short first, then the label. */
+  middle?: readonly string[]
+  /** What the pill names inside its label's owner, after `›` (a bot's chat); without `middle` only it
+   *  is cut short. */
   detail?: ReactNode
   /** A control at the pill's end, such as a bot pill's ⌄. */
   trailing?: ReactNode
@@ -31,6 +36,11 @@ export function NativeChatPromptPill({
 }): React.JSX.Element {
   // Hidden text, not aria-label: a plain span can't carry an accessible name.
   const hidden = spokenLabel ? true : undefined
+  const separator = (
+    <span aria-hidden className="shrink-0 opacity-70">
+      ›
+    </span>
+  )
   return (
     <Badge
       dir="ltr"
@@ -49,14 +59,30 @@ export function NativeChatPromptPill({
       ) : (
         <Icon aria-hidden="true" />
       )}
-      <span aria-hidden={hidden} className={detail === undefined ? 'truncate' : 'shrink-0'}>
+      <span
+        aria-hidden={hidden}
+        className={cn(
+          detail === undefined ? 'truncate' : middle ? 'min-w-5 shrink-100 truncate' : 'shrink-0'
+        )}
+      >
         {label}
       </span>
       {detail === undefined ? null : (
         <>
-          <span aria-hidden className="shrink-0 opacity-70">
-            ›
-          </span>
+          {middle && middle.length > 0 ? (
+            <>
+              {separator}
+              <span aria-hidden={hidden} className="min-w-5 shrink-10000 truncate">
+                {middle.map((step, index) => (
+                  <Fragment key={index}>
+                    {index > 0 ? <span className="opacity-70"> › </span> : null}
+                    {step}
+                  </Fragment>
+                ))}
+              </span>
+            </>
+          ) : null}
+          {separator}
           <span aria-hidden={hidden} className="min-w-0 truncate">
             {detail}
           </span>
