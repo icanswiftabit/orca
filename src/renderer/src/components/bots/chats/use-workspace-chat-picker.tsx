@@ -30,6 +30,7 @@ import {
   type NativeChatMentionChat,
   type NativeChatMentionChatsView
 } from '../../native-chat/native-chat-mention-chats'
+import { useBotNestedWorkspaceIds } from './use-bot-nested-workspaces'
 import { useBotHostLabel } from '../hosts/use-bot-host-label'
 
 const READ_TIMEOUT_MS = 15_000
@@ -79,10 +80,10 @@ export function useWorkspaceChatPicker(
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const hostLabel = useBotHostLabel(hostId ?? LOCAL_EXECUTION_HOST_ID)
-  const [viewing, setViewing] = useState(false)
+  const [viewing, setViewing] = useState<string | null>(null)
   const { read, request } = useWorkspaceChatsRead(hostId)
   useEffect(() => {
-    if (viewing) {
+    if (viewing !== null) {
       request()
     }
   }, [viewing, request])
@@ -90,15 +91,24 @@ export function useWorkspaceChatPicker(
   // Stable, as an open list's effect depends on it.
   const view = useCallback(
     (id: string | null) => {
-      setViewing(isWorkspaces(id))
+      setViewing(id)
       viewBot(isWorkspaces(id) ? null : id)
     },
     [viewBot]
   )
   const name = t('components.native-chat.composer.workspaces', 'Workspaces')
 
+  const viewedBot = hostBots.find((bot) => bot.id === viewing) ?? null
+  const nestedIds = useBotNestedWorkspaceIds(hostId === null ? null : viewedBot)
+  const offered = useMemo(() => {
+    const homes = new Set(
+      hostBots.flatMap(({ folderWorkspaceId: id }) => (id ? [folderWorkspaceKey(id)] : []))
+    )
+    return read?.status === 'ready' ? offeredChats(read.agents, homes, caller) : []
+  }, [read, hostBots, caller])
+
   const chats = useMemo((): NativeChatMentionChatsView | null => {
-    if (!viewing || hostId === null) {
+    if (!isWorkspaces(viewing) || hostId === null) {
       return null
     }
     if (read === null || read.status === 'loading') {
@@ -107,33 +117,24 @@ export function useWorkspaceChatPicker(
     if (read.status === 'error') {
       return { status: 'error', message: loadFailedText(read.tooOld, hostLabel, t) }
     }
-    const homes = new Set(
-      hostBots.flatMap(({ folderWorkspaceId: id }) => (id ? [folderWorkspaceKey(id)] : []))
-    )
     return {
       status: 'ready',
-      chats: offeredChats(read.agents, homes, caller).map(({ row, address }) => {
-        const title = row.title?.replace(/\s+/g, ' ').trim() || t('bots.chats.untitled', 'New chat')
-        const branch = row.branch ? branchDisplayName(row.branch) : ''
-        const detail = [row.repo, branch === row.workspace ? '' : branch]
-          .filter(Boolean)
-          .join(' · ')
-        return {
-          id: address,
-          title,
-          search: [row.workspace, branch, row.repo ?? '', title].join('\n'),
-          icon: <AgentTypeIcon agentType={row.agent} size={14} className="size-3.5" />,
-          line:
-            (row.state === 'done' && row.lastAssistantMessage?.trim()) ||
-            agentStateLabel(row.state, t),
-          time: row.updatedAt > 0 ? formatUiShortTimeAgo(row.updatedAt, intlLocale) : null,
-          plain: false,
-          reference: { label: title, address, hostKey: hostId, agentType: row.agent ?? undefined },
-          group: { id: row.worktreeId, name: row.workspace, detail }
-        } satisfies NativeChatMentionChat
-      })
+      chats: offered.map((chat) => workspaceChat(chat, hostId, t, intlLocale))
     }
-  }, [viewing, hostId, read, hostLabel, hostBots, caller, t, intlLocale])
+  }, [viewing, hostId, read, hostLabel, offered, t, intlLocale])
+
+  const botShown = useMemo((): NativeChatBotChatPicker['shown'] => {
+    const { shown } = bots
+    if (hostId === null || shown?.chats.status !== 'ready' || shown.botId !== viewing) {
+      return shown
+    }
+    const nested = offered
+      .filter(({ row }) => nestedIds.has(row.worktreeId))
+      .map((chat) => nestedChat(workspaceChat(chat, hostId, t, intlLocale), chat.row))
+    return nested.length === 0
+      ? shown
+      : { ...shown, chats: { status: 'ready', chats: [...shown.chats.chats, ...nested] } }
+  }, [bots, hostId, viewing, offered, nestedIds, t, intlLocale])
 
   return useMemo(() => {
     if (hostId === null) {
@@ -149,7 +150,14 @@ export function useWorkspaceChatPicker(
       },
       offers: (id) => isWorkspaces(id) || bots.offers(id),
       opensOnPick: (id) => isWorkspaces(id) || bots.opensOnPick(id),
-      prefetch: (id) => (isWorkspaces(id) ? request() : bots.prefetch(id)),
+      prefetch: (id) => {
+        if (isWorkspaces(id) || read === null) {
+          request()
+        }
+        if (!isWorkspaces(id)) {
+          bots.prefetch(id)
+        }
+      },
       view,
       shown: chats
         ? {
@@ -158,15 +166,62 @@ export function useWorkspaceChatPicker(
             avatar: <FolderGit2 className="size-4 text-muted-foreground" />,
             chats
           }
-        : bots.shown,
-      retry: () => (viewing ? request() : bots.retry())
+        : botShown,
+      retry: () => {
+        request()
+        if (!isWorkspaces(viewing)) {
+          bots.retry()
+        }
+      }
     }
-  }, [bots, hostId, name, chats, viewing, request, view])
+  }, [bots, hostId, name, chats, botShown, viewing, read, request, view])
 }
 
 const isWorkspaces = (id: string | null): boolean => id === WORKSPACE_CHATS_ID
 
 type Translate = ReturnType<typeof useTranslate>
+type OfferedChat = { row: AgentConversationRow; address: string }
+type WorkspaceChat = NativeChatMentionChat & { line: string }
+
+function workspaceChat(
+  { row, address }: OfferedChat,
+  hostId: ExecutionHostId,
+  t: Translate,
+  intlLocale: string
+): WorkspaceChat {
+  const named = row.title?.replace(/\s+/g, ' ').trim()
+  const title = named || t('bots.chats.untitled', 'New chat')
+  const branch = row.branch ? branchDisplayName(row.branch) : ''
+  const detail = [row.repo, branch === row.workspace ? '' : branch].filter(Boolean).join(' · ')
+  return {
+    id: address,
+    title,
+    search: [row.workspace, branch, row.repo ?? '', title].join('\n'),
+    icon: <AgentTypeIcon agentType={row.agent} size={14} className="size-3.5" />,
+    line:
+      (row.state === 'done' && row.lastAssistantMessage?.trim()) || agentStateLabel(row.state, t),
+    time: row.updatedAt > 0 ? formatUiShortTimeAgo(row.updatedAt, intlLocale) : null,
+    plain: false,
+    reference: {
+      label: named && named !== row.workspace ? `${row.workspace} · ${named}` : row.workspace,
+      address,
+      hostKey: hostId,
+      agentType: row.agent ?? undefined
+    },
+    group: { id: row.worktreeId, name: row.workspace, detail }
+  }
+}
+
+function nestedChat(
+  { group: _group, ...chat }: WorkspaceChat,
+  { workspace }: AgentConversationRow
+): NativeChatMentionChat {
+  return {
+    ...chat,
+    title: workspace,
+    line: chat.title === workspace ? chat.line : `${chat.title} · ${chat.line}`
+  }
+}
 
 function loadFailedText(tooOld: boolean, hostLabel: string | null, t: Translate): string {
   if (tooOld && hostLabel) {
@@ -188,8 +243,8 @@ function offeredChats(
   agents: readonly AgentConversationRow[],
   botHomes: ReadonlySet<string>,
   caller: string | null
-): { row: AgentConversationRow; address: string }[] {
-  const byWorkspace = new Map<string, { row: AgentConversationRow; address: string }[]>()
+): OfferedChat[] {
+  const byWorkspace = new Map<string, OfferedChat[]>()
   const latestFirst = agents.toSorted((a, b) => b.updatedAt - a.updatedAt)
   const listed = new Set<string>()
   for (const row of latestFirst) {

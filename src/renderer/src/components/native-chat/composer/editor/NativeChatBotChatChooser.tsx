@@ -55,8 +55,14 @@ export function NativeChatBotChatChooser({
     view(botId)
     return () => view(null)
   }, [open, view, botId])
-  const shown = open && picker.shown?.botId === botId ? picker.shown : null
-  const chats = shown?.chats.status === 'ready' ? shown.chats.chats : []
+  const listed = open && picker.shown?.botId === botId ? picker.shown : null
+  // A workspace's chat takes an agent pill, which this bot pill can't become.
+  const chats =
+    listed?.chats.status === 'ready' ? listed.chats.chats.filter((chat) => !chat.reference) : []
+  const shown =
+    listed?.chats.status === 'ready'
+      ? { ...listed, chats: { status: 'ready' as const, chats } }
+      : listed
   const searching = chats.length > 5
   const searchLabel = t('components.native-chat.composer.searchBotChats', 'Search chats')
   const query = searching ? filter : ''

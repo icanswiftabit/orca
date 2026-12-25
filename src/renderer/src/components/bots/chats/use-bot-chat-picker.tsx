@@ -99,7 +99,10 @@ export function useBotChatPicker(
     }
     const read = reads(viewed)
     const chats: NativeChatMentionChatsView =
-      read === null || read.status === 'loading'
+      // Named as the panel names them, so its read comes first.
+      read === null ||
+      read.status === 'loading' ||
+      (read.status === 'ready' && tree.state === 'loading')
         ? { status: 'loading' }
         : read.status === 'error'
           ? {
@@ -131,7 +134,7 @@ export function useBotChatPicker(
       avatar: <BotAvatar bot={viewed} className="size-4 rounded-sm text-3xs" />,
       chats
     }
-  }, [viewed, reads, tree.chats, self, hostLabel, t, intlLocale])
+  }, [viewed, reads, tree.chats, tree.state, self, hostLabel, t, intlLocale])
 
   const pick = useCallback(
     (botId: string, chatId: string): NativeChatBotChatPick => {
