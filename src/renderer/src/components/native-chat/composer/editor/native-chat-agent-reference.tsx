@@ -1,3 +1,4 @@
+import { useContext, useEffect, type ReactNode } from 'react'
 import {
   Node,
   NodeViewWrapper,
@@ -8,6 +9,9 @@ import {
 import { Users } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
+import { NativeChatBotChatPickerContext } from '../../native-chat-room-context'
+import { NativeChatBotChatChooser } from './NativeChatBotChatChooser'
+import { useNativeChatPillChooser } from './use-native-chat-pill-chooser'
 import { NativeChatPromptPill } from './NativeChatPromptPill'
 import {
   agentReferenceToken,
@@ -15,10 +19,31 @@ import {
 } from '../../../../../../shared/orchestration/mailbox/orchestration-agent-reference'
 import { closeHistory } from '@tiptap/pm/history'
 
-function AgentReferencePill({ node, selected }: NodeViewProps): React.JSX.Element {
+function AgentReferencePill({ node, selected, editor, getPos }: NodeViewProps): React.JSX.Element {
   const t = useTranslate()
   const label = String(node.attrs.label)
   const agentType = String(node.attrs.agentType ?? '')
+  const address = String(node.attrs.address)
+  const picker = useContext(NativeChatBotChatPickerContext)
+  const watchAgent = picker?.watchAgent
+  useEffect(() => watchAgent?.(address), [watchAgent, address])
+  const listId = picker?.agentList?.(address) ?? null
+  const chooser = useNativeChatPillChooser({ editor, node, getPos }, picker, listId ?? '')
+  const pill = (trailing?: ReactNode) => (
+    <NativeChatPromptPill
+      icon={Users}
+      // The agent's logo where it was picked from a list that knows it; older drafts keep the generic icon.
+      avatar={
+        agentType ? <AgentTypeIcon agentType={agentType} size={12} className="size-3" /> : undefined
+      }
+      label={label}
+      spokenLabel={t('components.native-chat.composer.agentPillLabel', 'Agent: {{name}}', {
+        name: label
+      })}
+      selected={selected}
+      trailing={trailing}
+    />
+  )
   return (
     <NodeViewWrapper
       as="span"
@@ -26,20 +51,19 @@ function AgentReferencePill({ node, selected }: NodeViewProps): React.JSX.Elemen
       contentEditable={false}
       data-native-chat-agent-reference={node.attrs.address}
     >
-      <NativeChatPromptPill
-        icon={Users}
-        // The agent's logo where it was picked from a list that knows it; older drafts keep the generic icon.
-        avatar={
-          agentType ? (
-            <AgentTypeIcon agentType={agentType} size={12} className="size-3" />
-          ) : undefined
-        }
-        label={label}
-        spokenLabel={t('components.native-chat.composer.agentPillLabel', 'Agent: {{name}}', {
-          name: label
-        })}
-        selected={selected}
-      />
+      {picker && listId ? (
+        <NativeChatBotChatChooser
+          picker={picker}
+          botId={listId}
+          chatId={address}
+          {...chooser}
+          label={t('components.native-chat.composer.changeChat', 'Change chat')}
+        >
+          {pill}
+        </NativeChatBotChatChooser>
+      ) : (
+        pill()
+      )}
     </NodeViewWrapper>
   )
 }

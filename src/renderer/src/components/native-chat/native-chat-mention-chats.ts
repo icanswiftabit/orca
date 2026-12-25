@@ -2,7 +2,10 @@
 // picked one reads.
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { botMentionsAt } from '../../../../shared/bots/turns/bot-mention-context'
-import type { OrchestrationAgentReference } from '../../../../shared/orchestration/mailbox/orchestration-agent-reference'
+import {
+  agentReferencesAt,
+  type OrchestrationAgentReference
+} from '../../../../shared/orchestration/mailbox/orchestration-agent-reference'
 import type { NativeChatRoomMention } from './composer/native-chat-composer-types'
 
 /** Workspaces' place among the bot ids chats open under; the colon keeps it from being a bot's. */
@@ -58,6 +61,11 @@ export type NativeChatBotChatPicker = {
     chats: NativeChatMentionChatsView
   } | null
   retry: () => void
+  /** The list an agent pill's chat is changed in: the bot its workspace is nested under, else
+   *  Workspaces; null when it isn't an open chat here. Answers only for watched pills. */
+  agentList?: (address: string) => string | null
+  /** Keeps `agentList` answering for a pill until the returned release. */
+  watchAgent?: (address: string) => () => void
   /** What picking `chat` (null: the bot alone) puts in the draft. */
   token: (botId: string, chat: NativeChatMentionChat | null) => string
   /** Whether Send may carry a picked chat; a host that can't take chat picks never may. */
@@ -82,18 +90,37 @@ export function useBotChatPillChecks(draft: string, picker: NativeChatBotChatPic
   const held = firstHeldPill(pills, picker)
   const [at, setAt] = useState<number | null>(null)
   const chooser = useMemo(
-    () => ({ at, open: (index: number) => setAt(index), close: () => setAt(null) }),
+    () => ({ at, open: (end: number) => setAt(end), close: () => setAt(null) }),
     [at]
   )
-  return useMemo(() => ({ pills, held, chooser }), [pills, held, chooser])
+  return useMemo(() => ({ held, chooser }), [held, chooser])
 }
 
-/** The first chat pill Send can't carry yet, with its place among the bot pills; null when none. */
+/** Where the pill beside the caret ends, if it has a chat list; the pill before the caret wins. */
+export function chatListPillAt(
+  draft: string,
+  caret: number,
+  picker: NativeChatBotChatPicker | undefined
+): number | null {
+  const pill = [...botMentionsAt(draft), ...agentReferencesAt(draft)]
+    .toSorted((a, b) => a.start - b.start)
+    .find(({ start, end }) => start <= caret && caret <= end + 1)
+  if (!pill || !picker) {
+    return null
+  }
+  const lists =
+    'address' in pill
+      ? Boolean(picker.agentList?.(pill.address))
+      : Boolean(pill.chatId) || picker.offers(pill.id)
+  return lists ? pill.end : null
+}
+
+/** The first chat pill Send can't carry yet; null when none. */
 function firstHeldPill(
   pills: ReturnType<typeof botMentionsAt>,
   picker: NativeChatBotChatPicker | undefined
 ) {
-  for (const [index, pill] of pills.entries()) {
+  for (const pill of pills) {
     if (!pill.chatId) {
       continue
     }
@@ -102,7 +129,7 @@ function firstHeldPill(
       : // No bots known here: nothing can say the chat takes mail.
         { state: 'checking' as const }
     if (pick.state !== 'ok') {
-      return { ...pill, index, pick }
+      return { ...pill, pick }
     }
   }
   return null

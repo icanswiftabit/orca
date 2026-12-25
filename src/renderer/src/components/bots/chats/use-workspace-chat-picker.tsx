@@ -6,6 +6,7 @@ import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import { agentStateLabel } from '@/components/agent/status/AgentStateDot'
 import { branchDisplayName } from '@/components/sidebar/workspace-card/identity/worktree-branch-display'
+import { useBotHostVerified } from '@/lib/bot-host-status'
 import { callBotRpc } from '@/lib/bot-hosts'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import type {
@@ -71,6 +72,22 @@ function useWorkspaceChatsRead(hostId: ExecutionHostId | null) {
   return { read: latest?.hostId === hostId ? latest : null, request }
 }
 
+/** The drafts' agent pills; the chats are read when one appears and when the host connects. */
+function useWatchedAgents(hostId: ExecutionHostId | null, request: () => void) {
+  const [watched, setWatched] = useState<readonly string[]>([])
+  const connected = useBotHostVerified(hostId ?? LOCAL_EXECUTION_HOST_ID)
+  const watchAgent = useCallback((address: string) => {
+    setWatched((current) => [...current, address])
+    return () => setWatched((current) => current.toSpliced(current.lastIndexOf(address), 1))
+  }, [])
+  useEffect(() => {
+    if (watched.length > 0 && connected) {
+      request()
+    }
+  }, [watched, connected, request])
+  return { watched, watchAgent }
+}
+
 export function useWorkspaceChatPicker(
   bots: NativeChatBotChatPicker,
   hostId: ExecutionHostId | null,
@@ -98,8 +115,17 @@ export function useWorkspaceChatPicker(
   )
   const name = t('components.native-chat.composer.workspaces', 'Workspaces')
 
-  const viewedBot = hostBots.find((bot) => bot.id === viewing) ?? null
-  const nestedIds = useBotNestedWorkspaceIds(hostId === null ? null : viewedBot)
+  const { watched, watchAgent } = useWatchedAgents(hostId, request)
+  const nesting = useMemo(
+    () =>
+      hostId === null
+        ? []
+        : watched.length > 0
+          ? hostBots
+          : hostBots.filter((bot) => bot.id === viewing),
+    [hostId, watched, hostBots, viewing]
+  )
+  const nestedIds = useBotNestedWorkspaceIds(nesting)
   const offered = useMemo(() => {
     const homes = new Set(
       hostBots.flatMap(({ folderWorkspaceId: id }) => (id ? [folderWorkspaceKey(id)] : []))
@@ -129,12 +155,27 @@ export function useWorkspaceChatPicker(
       return shown
     }
     const nested = offered
-      .filter(({ row }) => nestedIds.has(row.worktreeId))
+      .filter(({ row }) => nestedIds.get(shown.botId)?.has(row.worktreeId))
       .map((chat) => nestedChat(workspaceChat(chat, hostId, t, intlLocale), chat.row))
     return nested.length === 0
       ? shown
       : { ...shown, chats: { status: 'ready', chats: [...shown.chats.chats, ...nested] } }
   }, [bots, hostId, viewing, offered, nestedIds, t, intlLocale])
+
+  const { offers } = bots
+  const agentList = useCallback(
+    (address: string): string | null => {
+      const chat = watched.includes(address) && offered.find((entry) => entry.address === address)
+      if (!chat) {
+        return null
+      }
+      const owner = hostBots.find(
+        ({ id }) => offers(id) && nestedIds.get(id)?.has(chat.row.worktreeId)
+      )
+      return owner?.id ?? WORKSPACE_CHATS_ID
+    },
+    [watched, offered, hostBots, offers, nestedIds]
+  )
 
   return useMemo(() => {
     if (hostId === null) {
@@ -159,6 +200,8 @@ export function useWorkspaceChatPicker(
         }
       },
       view,
+      agentList,
+      watchAgent,
       shown: chats
         ? {
             botId: WORKSPACE_CHATS_ID,
@@ -174,7 +217,7 @@ export function useWorkspaceChatPicker(
         }
       }
     }
-  }, [bots, hostId, name, chats, botShown, viewing, read, request, view])
+  }, [bots, hostId, name, chats, botShown, viewing, read, request, view, agentList, watchAgent])
 }
 
 const isWorkspaces = (id: string | null): boolean => id === WORKSPACE_CHATS_ID

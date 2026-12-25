@@ -58,9 +58,9 @@ export const NativeChatBotChatPickerContext = createContext<NativeChatBotChatPic
   undefined
 )
 
-/** Which bot pill's chat list is open, by the pill's place among the draft's bot pills. */
+/** Which pill's chat list is open, by where the pill ends in the draft's text. */
 export const NativeChatBotChatChooserContext = createContext<{
   at: number | null
-  open: (index: number) => void
+  open: (end: number) => void
   close: () => void
 } | null>(null)

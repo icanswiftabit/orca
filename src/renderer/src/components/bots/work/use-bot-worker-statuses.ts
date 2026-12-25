@@ -189,15 +189,10 @@ export function useBotStoreInstallations<T>(
   )
 }
 
-const NO_WORKER_WORKSPACES: ReturnType<typeof getBotWorkerWorktrees> = {
-  childWorktrees: [],
-  lineageChildrenByParentIdentity: new Map()
-}
-
 /** The bot's worker workspaces, as its sidebar lists them: home lineage plus stamped rows. */
 export function useBotWorkerWorkspaces(
   bot: BotRef | null,
-  home: FolderWorkspace | null
+  home: FolderWorkspace
 ): ReturnType<typeof getBotWorkerWorktrees> {
   const [childrenByParent, installationId] = useAppStoreFields(
     lineageFields,
@@ -222,10 +217,7 @@ export function useBotWorkerWorkspaces(
     )
   )
   return useMemo(
-    () =>
-      home
-        ? getBotWorkerWorktrees(home, childrenByParent, owner ? { rows, owner } : undefined)
-        : NO_WORKER_WORKSPACES,
+    () => getBotWorkerWorktrees(home, childrenByParent, owner ? { rows, owner } : undefined),
     [home, childrenByParent, rows, owner]
   )
 }

@@ -17,7 +17,7 @@ import {
   type NativeChatRoomMention
 } from './composer/native-chat-composer-types'
 import type { NativeChatComposerNotice } from './composer/controls/native-chat-composer-notice'
-import { useBotChatPillChecks } from './native-chat-mention-chats'
+import { chatListPillAt, useBotChatPillChecks } from './native-chat-mention-chats'
 import type { ComposerAutocomplete } from '../../../../shared/native-chat/input/composer/native-chat-composer-autocomplete'
 // The composer pane provides the room it reads here.
 export { NativeChatRoomContext } from './native-chat-room-context'
@@ -206,15 +206,12 @@ export function useNativeChatComposerMentions(
 
   const handleKey = useCallback(
     (event: KeyboardEvent<HTMLElement>, activeSuggestion: number): boolean => {
-      // Alt+↓ opens the chat list of the bot pill beside the caret.
+      // Alt+↓ opens the chat list of the pill beside the caret.
       if (event.key === 'ArrowDown' && event.altKey && !event.metaKey && !event.ctrlKey) {
-        const index = chosen.pills.findIndex(
-          (entry) => entry.start <= caret && caret <= entry.end + 1
-        )
-        const pill = chosen.pills[index]
-        if (pill && chatPicker && (pill.chatId || chatPicker.offers(pill.id))) {
+        const end = chatListPillAt(draft, caret, chatPicker)
+        if (end !== null) {
           event.preventDefault()
-          chosen.chooser.open(index)
+          chosen.chooser.open(end)
           return true
         }
         return false
@@ -226,7 +223,7 @@ export function useNativeChatComposerMentions(
           : null
       return drill.onKey(event, highlighted)
     },
-    [botIdOf, caret, chatPicker, chosen, drill, mentionFiles.files, query]
+    [botIdOf, caret, chatPicker, chosen, draft, drill, mentionFiles.files, query]
   )
 
   const notice = useMemo((): NativeChatComposerNotice | null => {
@@ -244,7 +241,7 @@ export function useNativeChatComposerMentions(
         ? { label: t('components.native-chat.composer.retryChats', 'Retry'), onClick: retry }
         : {
             label: t('components.native-chat.composer.chooseChat', 'Choose chat'),
-            onClick: () => chosen.chooser.open(held.index)
+            onClick: () => chosen.chooser.open(held.end)
           }
     }
   }, [chosen, t])

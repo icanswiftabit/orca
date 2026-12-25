@@ -2,19 +2,14 @@ import { useContext, useState } from 'react'
 import { NodeViewWrapper, type NodeViewProps } from '@tiptap/react'
 import { BotFaceIcon, BotFaceOffIcon } from '@/components/icons/BotFaceIcon'
 import { useTranslate } from '@/i18n/use-translate'
+import { botChatIdLabel } from '../../../../../../shared/bots/turns/bot-mention-context'
 import {
-  botChatIdLabel,
-  botMentionTokens
-} from '../../../../../../shared/bots/turns/bot-mention-context'
-import {
-  NativeChatBotChatChooserContext,
   NativeChatBotChatPickerContext,
   NativeChatBotMentionTargetContext
 } from '../../native-chat-room-context'
-import type { NativeChatMentionChat } from '../../native-chat-mention-chats'
 import { NativeChatPromptPill } from './NativeChatPromptPill'
 import { NativeChatBotChatChooser } from './NativeChatBotChatChooser'
-import { BOT_MENTION_NODE } from './native-chat-prompt-document-text'
+import { useNativeChatPillChooser } from './use-native-chat-pill-chooser'
 
 /** A bot picked under `@`, or one of its chats: its picture and current name, then `›` and the
  *  chat's current title. A bot since deleted or paused, or a chat that can't take the message, shows
@@ -24,8 +19,7 @@ export function NativeChatBotMentionPill({
   node,
   selected,
   editor,
-  getPos,
-  updateAttributes
+  getPos
 }: NodeViewProps): React.JSX.Element {
   const t = useTranslate()
   const id = String(node.attrs.id)
@@ -34,7 +28,6 @@ export function NativeChatBotMentionPill({
   const client = String(node.attrs.client ?? '') || undefined
   const target = useContext(NativeChatBotMentionTargetContext)(id, server, client)
   const picker = useContext(NativeChatBotChatPickerContext)
-  const chooser = useContext(NativeChatBotChatChooserContext)
   const [hovered, setHovered] = useState(false)
   // Bound by id, so a renamed bot shows its new name; the picked one stands in until it is read.
   const name = target?.name ?? String(node.attrs.name)
@@ -93,41 +86,12 @@ export function NativeChatBotMentionPill({
   // A chat pill always offers its list; the bot alone only while hovered or selected.
   const offers =
     picker !== undefined && state === undefined && !server && !client && picker.offers(id)
-  // Its place among the draft's bot pills, as the composer counts its tokens.
-  const at = (): number | null => {
-    const pos = getPos()
-    if (typeof pos !== 'number') {
-      return null
-    }
-    let index = 0
-    editor.state.doc.nodesBetween(0, pos, (child) => {
-      if (child.type.name === BOT_MENTION_NODE) {
-        index += 1
-      }
-    })
-    return index
-  }
-  const open = chooser !== null && chooser.at !== null && chooser.at === at()
+  const { open, onOpenChange, onPick } = useNativeChatPillChooser(
+    { editor, node, getPos },
+    picker,
+    id
+  )
   const showChooser = offers && (chatId !== '' || hovered || selected || open)
-  const close = (): void => {
-    chooser?.close()
-    // The caret goes back to just after the pill.
-    const pos = getPos()
-    if (typeof pos === 'number') {
-      editor
-        .chain()
-        .focus()
-        .setTextSelection(pos + node.nodeSize)
-        .run()
-    }
-  }
-  const choose = (chat: NativeChatMentionChat): void => {
-    if (picker) {
-      const [picked] = botMentionTokens(picker.token(id, chat))
-      updateAttributes({ chatId: picked?.chatId ?? '' })
-    }
-    close()
-  }
   return (
     <NodeViewWrapper
       as="span"
@@ -145,15 +109,8 @@ export function NativeChatBotMentionPill({
           botId={id}
           chatId={chatId}
           open={open}
-          onOpenChange={(next) => {
-            const start = at()
-            if (next && start !== null) {
-              chooser?.open(start)
-            } else if (!next) {
-              close()
-            }
-          }}
-          onPick={choose}
+          onOpenChange={onOpenChange}
+          onPick={onPick}
           label={
             chatId
               ? t('components.native-chat.composer.changeChat', 'Change chat')

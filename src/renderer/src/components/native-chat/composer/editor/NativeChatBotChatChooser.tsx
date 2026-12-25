@@ -1,4 +1,4 @@
-// A bot pill's ⌄: the bot's chats in a list at the pill, the current one checked. Picking one changes
+// A chat pill's ⌄: the bot's chats in a list at the pill, the current one checked. Picking one changes
 // the pill (Home Chat makes it the bot alone); Esc or a click elsewhere changes nothing.
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { ChevronDown, Search } from 'lucide-react'
@@ -31,7 +31,7 @@ export function NativeChatBotChatChooser({
 }: {
   picker: NativeChatBotChatPicker
   botId: string
-  /** The pill's chat; empty for the bot alone. */
+  /** The pill's chat, by its id in the list; empty for the bot alone. */
   chatId: string
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -55,14 +55,8 @@ export function NativeChatBotChatChooser({
     view(botId)
     return () => view(null)
   }, [open, view, botId])
-  const listed = open && picker.shown?.botId === botId ? picker.shown : null
-  // A workspace's chat takes an agent pill, which this bot pill can't become.
-  const chats =
-    listed?.chats.status === 'ready' ? listed.chats.chats.filter((chat) => !chat.reference) : []
-  const shown =
-    listed?.chats.status === 'ready'
-      ? { ...listed, chats: { status: 'ready' as const, chats } }
-      : listed
+  const shown = open && picker.shown?.botId === botId ? picker.shown : null
+  const chats = shown?.chats.status === 'ready' ? shown.chats.chats : []
   const searching = chats.length > 5
   const searchLabel = t('components.native-chat.composer.searchBotChats', 'Search chats')
   const query = searching ? filter : ''

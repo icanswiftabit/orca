@@ -35,6 +35,17 @@ export function agentReferenceToken(reference: OrchestrationAgentReference): str
   return `@${reference.label}${AGENT_REFERENCE_MARK}${reference.address})`
 }
 
+/** Each printed reference in `text` with where it sits; a label holding `@` starts at its last one. */
+export function agentReferencesAt(text: string): { address: string; start: number; end: number }[] {
+  return mayHoldAgentReferences(text)
+    ? [...text.matchAll(/@[^@\n]* \(Orca agent ([^\s()]+)\)/g)].map((found) => ({
+        address: found[1],
+        start: found.index,
+        end: found.index + found[0].length
+      }))
+    : []
+}
+
 /** The routing line a sent message ends with, one per mentioned agent. */
 export function agentReferenceNote(label: string, address: string): string {
   return `[Orca agent "${label}": ${address} — message it with orca orchestration send --to ${address} --subject '<topic>' --body '<message>']`
