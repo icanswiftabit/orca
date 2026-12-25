@@ -1,14 +1,17 @@
 // The `@` list one level under a bot: each picker state in the mock, from the real menu components.
 import { useMemo, useRef } from 'react'
+import { FolderGit2 } from 'lucide-react'
+import { AgentTypeIcon } from '../../../agent/icons/agent-type-icon'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { BotAvatarTile } from '../../../bots/avatars/BotAvatar'
 import { BotChatStatusSlot } from '../../../bots/chats/BotChatOriginIcon'
 import { nativeChatAppearanceStyle } from '../../appearance/native-chat-appearance-style'
 import { NativeChatRoomContext } from '../../native-chat-room-context'
-import type {
-  NativeChatBotChatPicker,
-  NativeChatMentionChat,
-  NativeChatMentionChatsView
+import {
+  WORKSPACE_CHATS_ID,
+  type NativeChatBotChatPicker,
+  type NativeChatMentionChat,
+  type NativeChatMentionChatsView
 } from '../../native-chat-mention-chats'
 import type { NativeChatMentionChatDrill } from './use-native-chat-mention-chat-drill'
 import type { NativeChatRoomMention } from '../native-chat-composer-types'
@@ -104,18 +107,72 @@ const PERF_CHATS = [
   row('leak', 'Memory leak in the diff viewer', 'Fixed in #31877', '2d', icon('side'))
 ]
 
+const workspacesIcon = <FolderGit2 className="size-4 shrink-0 text-muted-foreground" />
+const WORKSPACES: NativeChatRoomMention = {
+  name: 'Workspaces',
+  key: WORKSPACE_CHATS_ID,
+  id: WORKSPACE_CHATS_ID,
+  icon: workspacesIcon
+}
+const workspaceRow = (
+  workspace: string,
+  detail: string,
+  id: string,
+  title: string,
+  line: string,
+  time: string,
+  agent: string
+): NativeChatMentionChat => ({
+  ...row(id, title, line, time, <AgentTypeIcon agentType={agent} className="size-3.5" />),
+  search: [workspace, detail, title].join('\n'),
+  group: { id: workspace, name: workspace, detail }
+})
+const WORKSPACE_CHATS = [
+  workspaceRow(
+    'Checkout form',
+    'web-app · fix/checkout',
+    'a',
+    'Fix the coupon field',
+    'Working',
+    'now',
+    'claude'
+  ),
+  workspaceRow(
+    'Checkout form',
+    'web-app · fix/checkout',
+    'b',
+    'Review the form tests',
+    'All 14 tests pass',
+    '12m',
+    'codex'
+  ),
+  workspaceRow(
+    'Faster search with a very long workspace name',
+    'api-server · perf/search-index-rebuild',
+    'c',
+    'Profile the search index',
+    'Waiting for input',
+    '1h',
+    'claude'
+  )
+]
+
 function picker(
   chats: NativeChatMentionChatsView | null,
-  selfId: string | null = null
+  ofWorkspaces = false
 ): NativeChatBotChatPicker {
   return {
     offers: (id) => id !== 'docs',
-    selfId,
+    selfId: null,
+    opensOnPick: (id) => id === WORKSPACE_CHATS_ID,
+    workspaces: WORKSPACES,
     watch: () => {},
     prefetch: () => {},
     view: () => {},
     shown: chats
-      ? { botId: 'perf', name: 'Perf bot', avatar: avatar('🐙', 'size-4'), chats }
+      ? ofWorkspaces
+        ? { botId: WORKSPACE_CHATS_ID, name: 'Workspaces', avatar: workspacesIcon, chats }
+        : { botId: 'perf', name: 'Perf bot', avatar: avatar('🐙', 'size-4'), chats }
       : null,
     retry: () => {},
     token: () => '',
@@ -124,9 +181,9 @@ function picker(
   }
 }
 
-function drill(filter: string | null): NativeChatMentionChatDrill {
+function drill(filter: string | null, botId: string): NativeChatMentionChatDrill {
   return {
-    open: filter === null ? null : { botId: 'perf', filter },
+    open: filter === null ? null : { botId, filter },
     parent: null,
     activeIndex: 0,
     setActiveIndex: () => {},
@@ -142,13 +199,15 @@ function Frame({
   files,
   chats,
   filter = null,
-  mentions = BOTS
+  mentions = BOTS,
+  ofWorkspaces = false
 }: {
   typed: string
   files: string[]
   chats: NativeChatMentionChatsView | null
   filter?: string | null
   mentions?: readonly NativeChatRoomMention[]
+  ofWorkspaces?: boolean
 }): React.JSX.Element {
   const listboxId = useRef(`chats-${typed.length}`).current
   const room = useMemo(
@@ -157,9 +216,13 @@ function Frame({
       mentions,
       withFiles: true,
       unavailable: mentions.filter((bot) => bot.unavailable).map((bot) => bot.name),
-      chats: { picker: picker(chats), drill: drill(filter) }
+      agents: [WORKSPACES],
+      chats: {
+        picker: picker(chats, ofWorkspaces),
+        drill: drill(filter, ofWorkspaces ? WORKSPACE_CHATS_ID : 'perf')
+      }
     }),
-    [chats, filter, mentions]
+    [chats, filter, mentions, ofWorkspaces]
   )
   return (
     <div
@@ -296,4 +359,43 @@ export const longTitles = defineFixture({
       ])}
     />
   )
+})
+
+export const workspacesEntry = defineFixture({
+  width: 560,
+  render: () => (
+    <Frame typed="Ask @" files={['Perf bot', WORKSPACE_CHATS_ID, 'README.md']} chats={null} />
+  )
+})
+
+export const workspacesWithoutBots = defineFixture({
+  width: 560,
+  render: () => (
+    <Frame typed="Ask @" files={[WORKSPACE_CHATS_ID, 'README.md']} chats={null} mentions={[]} />
+  )
+})
+
+export const workspaceChats = defineFixture({
+  width: 560,
+  render: () => (
+    <Frame typed="Ask @" files={[]} chats={ready(WORKSPACE_CHATS)} filter="" ofWorkspaces />
+  )
+})
+
+export const workspaceChatsFiltered = defineFixture({
+  width: 560,
+  render: () => (
+    <Frame
+      typed="Ask @web coupon"
+      files={[]}
+      chats={ready(WORKSPACE_CHATS)}
+      filter="web coupon"
+      ofWorkspaces
+    />
+  )
+})
+
+export const noWorkspaceChats = defineFixture({
+  width: 420,
+  render: () => <Frame typed="Ask @" files={[]} chats={ready([])} filter="" ofWorkspaces />
 })

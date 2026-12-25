@@ -123,6 +123,7 @@ const chatPicker = (
 ): NativeChatBotChatPicker => ({
   offers: (id) => id !== QA.id,
   selfId: null,
+  opensOnPick: () => false,
   watch: () => {},
   prefetch: () => {},
   view: () => {},

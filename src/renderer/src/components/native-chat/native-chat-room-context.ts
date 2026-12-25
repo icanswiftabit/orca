@@ -1,4 +1,4 @@
-import { createContext, type ReactNode } from 'react'
+import { createContext, type ContextType, type ReactNode } from 'react'
 import type { NativeChatRoomMemberMatch } from '../../../../shared/native-chat/input/native-chat-room-mentions'
 import type { NativeChatComposerRoom } from './composer/native-chat-composer-types'
 import type { NativeChatBotChatPicker } from './native-chat-mention-chats'
@@ -12,9 +12,9 @@ export const NativeChatRoomContext = createContext<{
   withFiles: boolean
   holdsContextUsage?: true
   unavailable: readonly string[]
-  /** This chat's crew agents, listed above the bots; their values lead the `@` list. */
+  /** Agents that aren't bots, listed between the bots and the files: the Workspaces row. */
   agents?: NativeChatComposerRoom['mentions']
-  /** A bot's chats one level under its row; absent where none can be picked. */
+  /** A bot's or the workspaces' chats one level under their row; absent where none can be picked. */
   chats?: { picker: NativeChatBotChatPicker; drill: NativeChatMentionChatDrill }
   /** How each listed member matched the query, for bolding its hits. */
   matches?: readonly NativeChatRoomMemberMatch[]
@@ -22,6 +22,12 @@ export const NativeChatRoomContext = createContext<{
   recentCount?: number
   query?: string
 } | null>(null)
+
+export function nativeChatRoomMembers(
+  room: ContextType<typeof NativeChatRoomContext>
+): NativeChatComposerRoom['mentions'] {
+  return room ? [...room.mentions, ...(room.agents ?? [])] : []
+}
 
 /** The owner's bots a chat's composers list under `@`; `token` is what picking one puts in the
  *  draft, `@name` when absent; `opened` runs when `@` opens, to read what each is for. */

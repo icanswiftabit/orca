@@ -7,6 +7,7 @@ import type {
   NativeChatBotChatPicker,
   NativeChatMentionChat
 } from '../../native-chat-mention-chats'
+import type { NativeChatMentionToken } from '../editor/native-chat-composer-input'
 import { nativeChatMentionChatOptions } from './NativeChatMentionChatList'
 
 type DrillAt = {
@@ -54,7 +55,7 @@ export function useNativeChatMentionChatDrill({
   /** The `@` query before the caret, which may hold spaces while a bot's name matches (`@eng n`). */
   mentionQuery?: string | null
   /** Replaces `from` to the caret with `token` and a space. */
-  complete: (from: number, token: string) => void
+  complete: (from: number, token: NativeChatMentionToken) => void
 }): NativeChatMentionChatDrill {
   const enterAddsLine = useAppStoreKey('settings', nativeChatSendShortcut) !== 'enter'
   const [drill, setDrill] = useState<DrillAt | null>(null)
@@ -120,7 +121,7 @@ export function useNativeChatMentionChatDrill({
       if (!live || !openBot || !picker) {
         return
       }
-      const token = picker.token(openBot, chat)
+      const token = chat.reference ?? picker.token(openBot, chat)
       setDrill(null)
       if (token) {
         complete(live.from, token)
@@ -148,10 +149,10 @@ export function useNativeChatMentionChatDrill({
         const atEnd = caret >= draft.length || /\s/.test(draft[caret] ?? '')
         const opens =
           (event.key === 'ArrowRight' && plain && atEnd) ||
-          // The chat's own bot alone would be this chat's own bot: its row opens its chats.
+          // The chat's own bot alone would be this chat's own bot, and Workspaces alone is no one.
           ((event.key === 'Enter' || event.key === 'Tab') &&
             !event.shiftKey &&
-            highlightedBotId === picker.selfId)
+            picker.opensOnPick(highlightedBotId))
         if (!opens) {
           return false
         }

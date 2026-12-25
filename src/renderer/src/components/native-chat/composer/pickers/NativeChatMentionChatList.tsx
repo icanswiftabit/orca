@@ -1,12 +1,14 @@
 // A bot's chats inside the `@` list (or a pill's list): "‹ Bot" on top, then its chats as its
-// Activity panel rows show them, or why there are none.
+// Activity panel rows show them, or why there are none. Workspaces lists each one's chats under its name.
 import { Check, ChevronLeft, RotateCcw } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { botMentionChatsMatching } from '../../../../../../shared/bots/turns/bot-mention-context'
-import type {
-  NativeChatBotChatPicker,
-  NativeChatMentionChat
+import { Fragment } from 'react'
+import {
+  WORKSPACE_CHATS_ID,
+  type NativeChatBotChatPicker,
+  type NativeChatMentionChat
 } from '../../native-chat-mention-chats'
 import { PickerOptionButton, PickerStatus } from './NativeChatPickerParts'
 
@@ -43,11 +45,14 @@ export function NativeChatMentionChatList({
 }): React.JSX.Element {
   const t = useTranslate()
   const { chats } = shown
+  const ofWorkspaces = shown.botId === WORKSPACE_CHATS_ID
   const options = nativeChatMentionChatOptions(shown, filter)
   const others = chats.status === 'ready' ? chats.chats.filter((chat) => !chat.plain) : []
   const noOthers =
     chats.status === 'ready' && filter.trim() === '' && others.length === 0
-      ? t('components.native-chat.composer.noOtherChats', 'No other chats')
+      ? ofWorkspaces
+        ? t('components.native-chat.composer.noWorkspaceChats', 'No open workspace chats')
+        : t('components.native-chat.composer.noOtherChats', 'No other chats')
       : null
   const noMatches =
     chats.status === 'ready' && filter.trim() !== '' && options.length === 0
@@ -66,16 +71,28 @@ export function NativeChatMentionChatList({
   )
   const announced =
     chats.status === 'loading'
-      ? t('components.native-chat.composer.loadingBotChats', "Loading {{name}}'s chats…", {
-          name: shown.name
-        })
+      ? ofWorkspaces
+        ? t('components.native-chat.composer.loadingWorkspaceChats', 'Loading workspace chats…')
+        : t('components.native-chat.composer.loadingBotChats', "Loading {{name}}'s chats…", {
+            name: shown.name
+          })
       : chats.status === 'error'
         ? chats.message
         : (noMatches ??
-          t('components.native-chat.composer.botChatsCount', "{{name}}'s chats, {{chatCount}}", {
-            name: shown.name,
-            chatCount: options.length
-          }))
+          (ofWorkspaces
+            ? t(
+                'components.native-chat.composer.workspaceChatsCount',
+                'Workspace chats, {{chatCount}}',
+                { chatCount: options.length }
+              )
+            : t(
+                'components.native-chat.composer.botChatsCount',
+                "{{name}}'s chats, {{chatCount}}",
+                {
+                  name: shown.name,
+                  chatCount: options.length
+                }
+              )))
   return (
     <>
       <div className="sticky -top-1 z-10 -mx-1 -mt-1 bg-inherit px-1 pt-1">
@@ -85,7 +102,11 @@ export function NativeChatMentionChatList({
             tabIndex={-1}
             onPointerDown={(event) => event.preventDefault()}
             onClick={onBack}
-            aria-label={t('components.native-chat.composer.backToBots', 'Back to bots')}
+            aria-label={
+              ofWorkspaces
+                ? t('components.native-chat.composer.back', 'Back')
+                : t('components.native-chat.composer.backToBots', 'Back to bots')
+            }
             className="flex w-full items-center rounded-md px-1.5 py-1 text-left text-xs hover:bg-accent hover:text-accent-foreground"
           >
             {header}
@@ -115,31 +136,45 @@ export function NativeChatMentionChatList({
         </PickerStatus>
       ) : null}
       {options.map((chat, index) => (
-        <PickerOptionButton
-          key={chat.id}
-          id={`${listboxId}-option-${index}`}
-          selected={index === activeIndex}
-          activeItemRef={activeItemRef}
-          onChoose={() => onPick(chat)}
-          title={chat.title}
-        >
-          <span aria-hidden className="flex h-5 w-4 shrink-0 items-center justify-center">
-            {chat.icon}
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="flex min-w-0 items-baseline gap-2">
-              <span className="min-w-0 flex-1 truncate">{chat.title}</span>
-              {chat.time ? (
-                <span className="shrink-0 text-2xs text-muted-foreground">{chat.time}</span>
-              ) : null}
+        <Fragment key={chat.id}>
+          {chat.group && chat.group.id !== options[index - 1]?.group?.id ? (
+            <div
+              aria-hidden
+              title={[chat.group.name, chat.group.detail].filter(Boolean).join(' — ')}
+              className="flex min-w-0 items-baseline gap-1.5 px-2 pt-2 pb-0.5 text-xs"
+            >
+              <span className="min-w-0 truncate font-medium">{chat.group.name}</span>
+              <span className="min-w-0 flex-1 truncate text-2xs text-muted-foreground">
+                {chat.group.detail}
+              </span>
+            </div>
+          ) : null}
+          <PickerOptionButton
+            id={`${listboxId}-option-${index}`}
+            selected={index === activeIndex}
+            activeItemRef={activeItemRef}
+            onChoose={() => onPick(chat)}
+            title={chat.title}
+          >
+            <span aria-hidden className="flex h-5 w-4 shrink-0 items-center justify-center">
+              {chat.icon}
             </span>
-            <span className="block truncate text-xs text-muted-foreground">{chat.line}</span>
-          </span>
-          <Check
-            aria-hidden
-            className={cn('mt-0.5 size-3.5 shrink-0', checkedId === chat.id ? '' : 'hidden')}
-          />
-        </PickerOptionButton>
+            <span className="min-w-0 flex-1">
+              {chat.group ? <span className="sr-only">{chat.group.name}</span> : null}
+              <span className="flex min-w-0 items-baseline gap-2">
+                <span className="min-w-0 flex-1 truncate">{chat.title}</span>
+                {chat.time ? (
+                  <span className="shrink-0 text-2xs text-muted-foreground">{chat.time}</span>
+                ) : null}
+              </span>
+              <span className="block truncate text-xs text-muted-foreground">{chat.line}</span>
+            </span>
+            <Check
+              aria-hidden
+              className={cn('mt-0.5 size-3.5 shrink-0', checkedId === chat.id ? '' : 'hidden')}
+            />
+          </PickerOptionButton>
+        </Fragment>
       ))}
       {noOthers || noMatches ? <PickerStatus>{noOthers ?? noMatches}</PickerStatus> : null}
       <div aria-live="polite" className="sr-only">

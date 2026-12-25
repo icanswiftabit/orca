@@ -1,0 +1,217 @@
+// Mail reaches a chat only on the host that runs it, so only the composing chat's host is listed.
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { FolderGit2 } from 'lucide-react'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
+import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
+import { agentStateLabel } from '@/components/agent/status/AgentStateDot'
+import { branchDisplayName } from '@/components/sidebar/workspace-card/identity/worktree-branch-display'
+import { callBotRpc } from '@/lib/bot-hosts'
+import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
+import type {
+  AgentConversationRow,
+  AgentListResult
+} from '../../../../../shared/agent-conversations/agent-conversation-contracts'
+import {
+  formatOrcaSessionAddress,
+  isOrcaSessionId
+} from '../../../../../shared/agent-session/identity/orca-session-address'
+import { chatPaneKeySessionId } from '../../../../../shared/agent-session/view/chat-pane-address'
+import type { Bot } from '../../../../../shared/bot-types'
+import { isBotGroupMemberSession } from '../../../../../shared/bots/bot-group'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
+import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import {
+  WORKSPACE_CHATS_ID,
+  type NativeChatBotChatPicker,
+  type NativeChatMentionChat,
+  type NativeChatMentionChatsView
+} from '../../native-chat/native-chat-mention-chats'
+import { useBotHostLabel } from '../hosts/use-bot-host-label'
+
+const READ_TIMEOUT_MS = 15_000
+
+type Read = { hostId: ExecutionHostId } & (
+  | { status: 'loading' }
+  | { status: 'error'; tooOld: boolean }
+  | { status: 'ready'; agents: readonly AgentConversationRow[] }
+)
+
+function useWorkspaceChatsRead(hostId: ExecutionHostId | null) {
+  const [latest, setLatest] = useState<Read | null>(null)
+  const inFlight = useRef<ExecutionHostId | null>(null)
+  const request = useCallback(() => {
+    if (hostId === null || inFlight.current === hostId) {
+      return
+    }
+    inFlight.current = hostId
+    setLatest((read) =>
+      read?.hostId === hostId && read.status === 'ready' ? read : { hostId, status: 'loading' }
+    )
+    const settle = (read: Read): void => {
+      if (inFlight.current === hostId) {
+        inFlight.current = null
+        setLatest(read)
+      }
+    }
+    void callBotRpc<AgentListResult>({ hostId }, 'agent.list', {}, { timeoutMs: READ_TIMEOUT_MS })
+      .then(({ agents }) => settle({ hostId, status: 'ready', agents }))
+      .catch((error: unknown) =>
+        settle({
+          hostId,
+          status: 'error',
+          tooOld: error instanceof RuntimeRpcCallError && error.code === 'method_not_found'
+        })
+      )
+  }, [hostId])
+  return { read: latest?.hostId === hostId ? latest : null, request }
+}
+
+export function useWorkspaceChatPicker(
+  bots: NativeChatBotChatPicker,
+  hostId: ExecutionHostId | null,
+  hostBots: readonly Bot[],
+  caller: string | null
+): NativeChatBotChatPicker {
+  const t = useTranslate()
+  const intlLocale = useIntlLocale()
+  const hostLabel = useBotHostLabel(hostId ?? LOCAL_EXECUTION_HOST_ID)
+  const [viewing, setViewing] = useState(false)
+  const { read, request } = useWorkspaceChatsRead(hostId)
+  useEffect(() => {
+    if (viewing) {
+      request()
+    }
+  }, [viewing, request])
+  const { view: viewBot } = bots
+  // Stable, as an open list's effect depends on it.
+  const view = useCallback(
+    (id: string | null) => {
+      setViewing(isWorkspaces(id))
+      viewBot(isWorkspaces(id) ? null : id)
+    },
+    [viewBot]
+  )
+  const name = t('components.native-chat.composer.workspaces', 'Workspaces')
+
+  const chats = useMemo((): NativeChatMentionChatsView | null => {
+    if (!viewing || hostId === null) {
+      return null
+    }
+    if (read === null || read.status === 'loading') {
+      return { status: 'loading' }
+    }
+    if (read.status === 'error') {
+      return { status: 'error', message: loadFailedText(read.tooOld, hostLabel, t) }
+    }
+    const homes = new Set(
+      hostBots.flatMap(({ folderWorkspaceId: id }) => (id ? [folderWorkspaceKey(id)] : []))
+    )
+    return {
+      status: 'ready',
+      chats: offeredChats(read.agents, homes, caller).map(({ row, address }) => {
+        const title = row.title?.replace(/\s+/g, ' ').trim() || t('bots.chats.untitled', 'New chat')
+        const branch = row.branch ? branchDisplayName(row.branch) : ''
+        const detail = [row.repo, branch === row.workspace ? '' : branch]
+          .filter(Boolean)
+          .join(' · ')
+        return {
+          id: address,
+          title,
+          search: [row.workspace, branch, row.repo ?? '', title].join('\n'),
+          icon: <AgentTypeIcon agentType={row.agent} size={14} className="size-3.5" />,
+          line:
+            (row.state === 'done' && row.lastAssistantMessage?.trim()) ||
+            agentStateLabel(row.state, t),
+          time: row.updatedAt > 0 ? formatUiShortTimeAgo(row.updatedAt, intlLocale) : null,
+          plain: false,
+          reference: { label: title, address, hostKey: hostId, agentType: row.agent ?? undefined },
+          group: { id: row.worktreeId, name: row.workspace, detail }
+        } satisfies NativeChatMentionChat
+      })
+    }
+  }, [viewing, hostId, read, hostLabel, hostBots, caller, t, intlLocale])
+
+  return useMemo(() => {
+    if (hostId === null) {
+      return bots
+    }
+    return {
+      ...bots,
+      workspaces: {
+        name,
+        key: WORKSPACE_CHATS_ID,
+        id: WORKSPACE_CHATS_ID,
+        icon: <FolderGit2 aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+      },
+      offers: (id) => isWorkspaces(id) || bots.offers(id),
+      opensOnPick: (id) => isWorkspaces(id) || bots.opensOnPick(id),
+      prefetch: (id) => (isWorkspaces(id) ? request() : bots.prefetch(id)),
+      view,
+      shown: chats
+        ? {
+            botId: WORKSPACE_CHATS_ID,
+            name,
+            avatar: <FolderGit2 className="size-4 text-muted-foreground" />,
+            chats
+          }
+        : bots.shown,
+      retry: () => (viewing ? request() : bots.retry())
+    }
+  }, [bots, hostId, name, chats, viewing, request, view])
+}
+
+const isWorkspaces = (id: string | null): boolean => id === WORKSPACE_CHATS_ID
+
+type Translate = ReturnType<typeof useTranslate>
+
+function loadFailedText(tooOld: boolean, hostLabel: string | null, t: Translate): string {
+  if (tooOld && hostLabel) {
+    return t(
+      'bots.chat.mentionChatOlderHost',
+      "The Orca on {{host}} can't send to a specific chat yet.",
+      { host: hostLabel }
+    )
+  }
+  return hostLabel
+    ? t('bots.chat.mentionChatsLoadFailedOn', "Couldn't load chats: {{host}} isn't connected", {
+        host: hostLabel
+      })
+    : t('bots.chat.mentionChatsLoadFailed', "Couldn't load chats")
+}
+
+// Terminal agents take no mail by session id; a bot's own chats are listed under the bot.
+function offeredChats(
+  agents: readonly AgentConversationRow[],
+  botHomes: ReadonlySet<string>,
+  caller: string | null
+): { row: AgentConversationRow; address: string }[] {
+  const byWorkspace = new Map<string, { row: AgentConversationRow; address: string }[]>()
+  const latestFirst = agents.toSorted((a, b) => b.updatedAt - a.updatedAt)
+  const listed = new Set<string>()
+  for (const row of latestFirst) {
+    const { orcaSessionId } = row
+    const sessionId = chatPaneKeySessionId(row.paneKey)
+    if (
+      row.kind !== 'chat' ||
+      !orcaSessionId ||
+      !isOrcaSessionId(orcaSessionId) ||
+      // The row's session is the one running now; its id is the conversation's, which /clear keeps.
+      (caller !== null && (sessionId === caller || orcaSessionId === caller)) ||
+      isBotGroupMemberSession(sessionId) ||
+      botHomes.has(row.worktreeId) ||
+      (row.hostId !== undefined && row.hostId !== LOCAL_EXECUTION_HOST_ID) ||
+      listed.has(orcaSessionId)
+    ) {
+      continue
+    }
+    listed.add(orcaSessionId)
+    const chats = byWorkspace.get(row.worktreeId) ?? []
+    chats.push({ row, address: formatOrcaSessionAddress(orcaSessionId) })
+    byWorkspace.set(row.worktreeId, chats)
+  }
+  return [...byWorkspace.values()].flat()
+}

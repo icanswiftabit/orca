@@ -11,7 +11,7 @@ import {
   nativeChatMentionTitle
 } from '../../NativeChatMentionOption'
 import { PickerGroupHeading } from '../../NativeChatPickerGroupHeading'
-import { NativeChatRoomContext } from '../../native-chat-room-context'
+import { NativeChatRoomContext, nativeChatRoomMembers } from '../../native-chat-room-context'
 import type { ComposerAutocomplete } from '../../../../../../shared/native-chat/input/composer/native-chat-composer-autocomplete'
 import type { NativeChatPickerItem } from '../../../../../../shared/native-chat/input/composer/native-chat-picker-items'
 import { localizeSkillUnavailableReason } from '../../../../../../shared/native-chat/input/composer/native-chat-reported-skill'
@@ -256,9 +256,9 @@ export const NativeChatMentionMenu = memo(function NativeChatMentionMenu({
   }, [selectedIndex, mention.files, drilled, chats?.drill.activeIndex])
 
   // A bot's chats are read once its row has been highlighted or hovered a moment.
+  const members = nativeChatRoomMembers(room)
   const memberOf = (value: string) =>
-    room?.mentions.find((mention) => nativeChatMentionValue(mention) === value) ??
-    room?.agents?.find((mention) => nativeChatMentionValue(mention) === value)
+    members.find((mention) => nativeChatMentionValue(mention) === value)
   const matchOf = (value: string) => room?.matches?.find((match) => match.value === value)
   const [hovered, setHovered] = useState<string | null>(null)
   const highlighted = memberOf(files[selectedIndex] ?? '')?.id ?? null
@@ -273,7 +273,7 @@ export const NativeChatMentionMenu = memo(function NativeChatMentionMenu({
   }, [prefetch, hovered, highlighted, drilled])
 
   if (chats && drilled) {
-    const member = room?.mentions.find((entry) => entry.id === drilled.botId)
+    const member = members.find((entry) => entry.id === drilled.botId)
     const shown =
       chats.picker.shown?.botId === drilled.botId
         ? chats.picker.shown
@@ -299,6 +299,7 @@ export const NativeChatMentionMenu = memo(function NativeChatMentionMenu({
     )
   }
 
+  const hasBots = room !== null && (room.mentions.length > 0 || !room.withFiles)
   const statusText =
     files.length > 0
       ? null
@@ -308,7 +309,7 @@ export const NativeChatMentionMenu = memo(function NativeChatMentionMenu({
           ? t('components.native-chat.composer.filesLoadFailed', "Couldn't load files")
           : room?.withFiles && room.unavailable.length > 0
             ? null
-            : nativeChatMentionEmptyText(room !== null, room?.query)
+            : nativeChatMentionEmptyText(hasBots, room?.query)
   // The room's bots lead, then this chat's crew agents, then files, each under its heading.
   const { bots, agentCount, listed } = groupNativeChatMentionValues(
     files,
@@ -335,7 +336,7 @@ export const NativeChatMentionMenu = memo(function NativeChatMentionMenu({
         onChoose={() => onChoose(path)}
         onHover={room && onHover ? () => onHover(index) : undefined}
         onPointerEnter={member?.id ? () => setHovered(member.id ?? null) : undefined}
-        title={room ? nativeChatMentionTitle(path, room.mentions) : undefined}
+        title={room ? nativeChatMentionTitle(path, members) : undefined}
         // Room for the Chats action; important, as the row's own px-2 comes later in the CSS.
         className={cn(member && 'items-center', opens && '!pr-20')}
       >
@@ -401,7 +402,7 @@ export const NativeChatMentionMenu = memo(function NativeChatMentionMenu({
       ) : null}
       <div aria-live="polite" className="sr-only">
         {nativeChatMentionAnnouncement(
-          room?.withFiles,
+          hasBots ? room?.withFiles : undefined,
           bots,
           fileCount,
           statusText,

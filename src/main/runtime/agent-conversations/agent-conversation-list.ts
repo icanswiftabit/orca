@@ -48,6 +48,7 @@ export function projectAgentConversationList(
         ...(worktree.repo && worktree.workspaceKind !== 'folder-workspace'
           ? { repo: worktree.repo }
           : {}),
+        ...(worktree.branch ? { branch: worktree.branch } : {}),
         ...(worktree.hostId ? { hostId: worktree.hostId } : {}),
         paneKey: row.paneKey,
         title: agentConversationTitle(row),

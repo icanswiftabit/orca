@@ -22,6 +22,8 @@ export type AgentConversationRow = {
   workspace: string
   /** The workspace's project, so two workspaces on one branch name tell apart. */
   repo?: string
+  /** The branch the workspace has checked out; absent for a folder, and from older hosts. */
+  branch?: string
   hostId?: string
   paneKey: string
   title: string | null

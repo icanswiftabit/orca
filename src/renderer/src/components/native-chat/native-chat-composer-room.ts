@@ -13,7 +13,8 @@ import {
 } from '../../../../shared/native-chat/input/native-chat-room-mentions'
 import {
   nativeChatMentionValue,
-  type NativeChatComposerRoom
+  type NativeChatComposerRoom,
+  type NativeChatRoomMention
 } from './composer/native-chat-composer-types'
 import type { NativeChatComposerNotice } from './composer/controls/native-chat-composer-notice'
 import { useBotChatPillChecks } from './native-chat-mention-chats'
@@ -39,6 +40,8 @@ import type { NativeChatMentionToken } from './composer/editor/native-chat-compo
 
 const memberOf = (room: NativeChatComposerRoom | undefined, value: string) =>
   room?.mentions.find((mention) => nativeChatMentionValue(mention) === value)
+
+const NO_MENTIONS: readonly NativeChatRoomMention[] = []
 
 const NO_MATCHES: NativeChatMentionFiles = { files: [], loading: false, failed: false }
 const NO_NOTICES: readonly NativeChatComposerNotice[] = []
@@ -88,7 +91,7 @@ export function useNativeChatComposerMentions(
   // A group room keeps its own `@name` recipients: its members' chats are never offered there.
   const drillPicker = ownRoom ? undefined : chatPicker
   const complete = useCallback(
-    (from: number, token: string) => completeMention('', token, from),
+    (from: number, token: NativeChatMentionToken) => completeMention('', token, from),
     [completeMention]
   )
   const drill = useNativeChatMentionChatDrill({
@@ -120,23 +123,34 @@ export function useNativeChatComposerMentions(
     () => ranked?.matches.filter((match) => !match.unavailable).map((match) => match.value) ?? [],
     [ranked]
   )
+  const workspaces = drillPicker?.workspaces
+  const agents = useMemo(() => (workspaces ? [workspaces] : NO_MENTIONS), [workspaces])
   const mentionFiles = useMemo<NativeChatMentionFiles>(() => {
-    if (!room) {
-      return workspaceFiles
+    const leading =
+      query === null
+        ? pickable
+        : [
+            ...pickable,
+            ...rankNativeChatRoomMembers(agents, query).matches.map((match) => match.value)
+          ]
+    if (!room || room.withFiles) {
+      return room && fileQuery === null
+        ? { files: leading, loading: false, failed: false }
+        : { ...workspaceFiles, files: [...leading, ...workspaceFiles.files] }
     }
-    if (room.withFiles) {
-      return fileQuery === null
-        ? { files: pickable, loading: false, failed: false }
-        : { ...workspaceFiles, files: [...pickable, ...workspaceFiles.files] }
-    }
-    return query === null ? NO_MATCHES : { files: pickable, loading: false, failed: false }
-  }, [room, query, fileQuery, pickable, workspaceFiles])
-  const botIdOf = useCallback((value: string) => memberOf(room, value)?.id ?? null, [room])
+    return query === null ? NO_MATCHES : { files: leading, loading: false, failed: false }
+  }, [room, agents, query, fileQuery, pickable, workspaceFiles])
+  const botIdOf = useCallback(
+    (value: string) =>
+      (memberOf(room, value) ?? agents.find((mention) => nativeChatMentionValue(mention) === value))
+        ?.id ?? null,
+    [room, agents]
+  )
   const chooseMention = useCallback(
     (value: string) => {
       const id = botIdOf(value)
       // The chat's own bot alone is this chat's bot: its row opens its other chats instead.
-      if (id !== null && drillPicker && id === drillPicker.selfId) {
+      if (id !== null && drillPicker?.opensOnPick(id)) {
         drill.enter(id)
         return
       }
@@ -171,12 +185,13 @@ export function useNativeChatComposerMentions(
   )
   const roomContext = useMemo<ContextType<typeof NativeChatRoomContext>>(
     () =>
-      room
+      room || agents.length > 0
         ? {
             replies: replyControl,
-            mentions: room.mentions,
-            withFiles: room.withFiles === true,
-            holdsContextUsage: room.holdsContextUsage,
+            mentions: room?.mentions ?? NO_MENTIONS,
+            withFiles: !room || room.withFiles === true,
+            holdsContextUsage: room?.holdsContextUsage,
+            agents,
             unavailable:
               ranked?.matches.filter((match) => match.unavailable).map((match) => match.value) ??
               [],
@@ -186,7 +201,7 @@ export function useNativeChatComposerMentions(
             ...(chats ? { chats } : {})
           }
         : null,
-    [room, replyControl, ranked, query, chats]
+    [room, agents, replyControl, ranked, query, chats]
   )
 
   const handleKey = useCallback(

@@ -30,6 +30,7 @@ import {
   type NativeChatBotChatRoom
 } from '../../native-chat/native-chat-room-context'
 import { useBotChatPicker } from './use-bot-chat-picker'
+import { useWorkspaceChatPicker } from './use-workspace-chat-picker'
 import { NativeChatVisualOwnerContext } from '../../native-chat/media/visuals/native-chat-visual-owner'
 import { useBotForWorkspace } from '../workspaces/bot-workspace'
 import { BotAvatar } from '../avatars/BotAvatar'
@@ -170,6 +171,7 @@ export function BotChatRoom({
       workspaceId={workspaceId ?? undefined}
       hostId={hostId}
       sessionId={sessionId ?? null}
+      workspaceChats
     >
       {children}
     </BotWorkspaceChatRoom>
@@ -182,12 +184,15 @@ export function BotWorkspaceChatRoom({
   workspaceId,
   hostId,
   sessionId,
+  workspaceChats = false,
   children
 }: {
   workspaceId: string | undefined
   hostId: ExecutionHostId | null
   /** The chat's session, as which its bots' chats are read; null reads them as the owner. */
   sessionId: string | null
+  /** `@` also lists workspaces' chats. Only a chat's own send tells its agent how to reach one. */
+  workspaceChats?: boolean
   children: ReactNode
 }): React.JSX.Element {
   const self = useBotForWorkspace(workspaceId ?? null, hostId ?? undefined)
@@ -196,7 +201,13 @@ export function BotWorkspaceChatRoom({
     useBotsEnabled() && hostId !== null
   )
   const ownBot = (self && hostBots.find((bot) => isSameBot(bot, self))) || null
-  const picker = useBotChatPicker(hostId, hostBots, ownBot, sessionId)
+  const botPicker = useBotChatPicker(hostId, hostBots, ownBot, sessionId)
+  const picker = useWorkspaceChatPicker(
+    botPicker,
+    workspaceChats ? hostId : null,
+    hostBots,
+    sessionId
+  )
   const room = useBotChatComposerRoom(workspaceId ?? undefined, hostId, picker.selfId !== null)
   // Bots a draft names show as they are now, room or not: deleted, paused or renamed.
   const mentionTargets = useBotMentionTargets(hostId)

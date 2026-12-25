@@ -1,6 +1,12 @@
-// One level under a bot in the `@` list: its chats this chat can mail now, and how a picked one reads.
+// One level under a bot (or Workspaces) in the `@` list: the chats this chat can mail now, and how a
+// picked one reads.
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { botMentionsAt } from '../../../../shared/bots/turns/bot-mention-context'
+import type { OrchestrationAgentReference } from '../../../../shared/orchestration/mailbox/orchestration-agent-reference'
+import type { NativeChatRoomMention } from './composer/native-chat-composer-types'
+
+/** Workspaces' place among the bot ids chats open under; the colon keeps it from being a bot's. */
+export const WORKSPACE_CHATS_ID = 'workspaces:'
 
 /** One of a bot's chats, as its row in the bot's Activity panel shows it. */
 export type NativeChatMentionChat = {
@@ -13,6 +19,10 @@ export type NativeChatMentionChat = {
   time: string | null
   /** Picking it gives the plain bot pill: another bot's Home Chat, which `bot:` alone reaches. */
   plain: boolean
+  /** A workspace's chat: picking it puts this agent's pill in the draft instead of a bot's. */
+  reference?: OrchestrationAgentReference
+  /** The workspace it is listed under; chats of one workspace are next to each other. */
+  group?: { id: string; name: string; detail: string }
 }
 
 export type NativeChatMentionChatsView =
@@ -30,8 +40,11 @@ export type NativeChatBotChatPick =
 export type NativeChatBotChatPicker = {
   /** The bot's row offers Chats ›: its host takes chat picks and it isn't paused. */
   offers: (botId: string) => boolean
-  /** The chat's own bot: listed first, and Enter or Tab on it opens its chats. */
+  /** The chat's own bot, listed first. */
   selfId: string | null
+  /** Picking the row (Enter, Tab, a click) opens its chats: the chat's own bot, or Workspaces. */
+  opensOnPick: (botId: string) => boolean
+  workspaces?: NativeChatRoomMention
   /** The bots the draft's chat pills name, so their chats are read and kept current. */
   watch: (botIds: readonly string[]) => void
   /** Starts reading the bot's chats, as a highlighted row does. */

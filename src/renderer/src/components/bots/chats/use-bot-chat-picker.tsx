@@ -173,6 +173,7 @@ export function useBotChatPicker(
       return {
         offers: () => false,
         selfId: null,
+        opensOnPick: () => false,
         watch,
         prefetch: () => {},
         view: () => {},
@@ -189,6 +190,7 @@ export function useBotChatPicker(
         return bot !== undefined && !bot.paused
       },
       selfId,
+      opensOnPick: (botId) => botId === selfId,
       watch,
       prefetch: (botId) => {
         const bot = botOf(botId)
