@@ -36,6 +36,7 @@ export function NativeChatPromptPill({
 }): React.JSX.Element {
   // Hidden text, not aria-label: a plain span can't carry an accessible name.
   const hidden = spokenLabel ? true : undefined
+  // Shrink factors this far apart cut one step at a time; losing even part of a pixel draws an ellipsis.
   const separator = (
     <span aria-hidden className="shrink-0 opacity-70">
       ›
@@ -62,7 +63,11 @@ export function NativeChatPromptPill({
       <span
         aria-hidden={hidden}
         className={cn(
-          detail === undefined ? 'truncate' : middle ? 'min-w-5 shrink-100 truncate' : 'shrink-0'
+          detail === undefined
+            ? 'truncate'
+            : middle
+              ? 'min-w-5 shrink-[100000] truncate'
+              : 'shrink-0'
         )}
       >
         {label}
@@ -72,7 +77,7 @@ export function NativeChatPromptPill({
           {middle && middle.length > 0 ? (
             <>
               {separator}
-              <span aria-hidden={hidden} className="min-w-5 shrink-10000 truncate">
+              <span aria-hidden={hidden} className="min-w-5 shrink-[10000000000] truncate">
                 {middle.map((step, index) => (
                   <Fragment key={index}>
                     {index > 0 ? <span className="opacity-70"> › </span> : null}
