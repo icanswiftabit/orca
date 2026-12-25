@@ -29,10 +29,18 @@ const hostOf = (bot: Bot): Bot['hostId'] => bot.hostId
 /** A workspace after the ones it is nested under, outermost first. */
 export type WorkspacePath = readonly Worktree[]
 
-/** By bot, then workspace id: the workspaces the sidebar nests under each of `bots`, at any depth. */
+/** A bot's top workspaces, and by workspace id the path to each it holds at any depth. */
+export type BotNestedWorkspaces = {
+  roots: readonly Worktree[]
+  paths: ReadonlyMap<string, WorkspacePath>
+}
+
+const NOTHING_NESTED: BotNestedWorkspaces = { roots: [], paths: new Map() }
+
+/** By bot: the workspaces the sidebar nests under each of `bots`. */
 export function useBotNestedWorkspaces(
   bots: readonly Bot[]
-): ReadonlyMap<string, ReadonlyMap<string, WorkspacePath>> {
+): ReadonlyMap<string, BotNestedWorkspaces> {
   const enabled = bots.length > 0
   const folders = useAppStoreFieldsWhen(
     enabled,
@@ -56,11 +64,11 @@ export function useBotNestedWorkspaces(
           return [
             bot.id,
             home
-              ? nestedPaths(
+              ? nestedWorkspaces(
                   getBotWorkerWorktrees(home, children, workerStampsFor(stamped, owner)),
                   bot.hostId
                 )
-              : new Map<string, WorkspacePath>()
+              : NOTHING_NESTED
           ]
         })
       ),
@@ -68,10 +76,10 @@ export function useBotNestedWorkspaces(
   )
 }
 
-function nestedPaths(
+function nestedWorkspaces(
   { childWorktrees, lineageChildrenByParentIdentity }: ReturnType<typeof getBotWorkerWorktrees>,
   hostId: Bot['hostId']
-): ReadonlyMap<string, WorkspacePath> {
+): BotNestedWorkspaces {
   const seen = new Set<string>()
   const paths = new Map<string, WorkspacePath>()
   const queue = childWorktrees.map((row) => ({ row, path: [row] }))
@@ -91,7 +99,7 @@ function nestedPaths(
       }))
     )
   }
-  return paths
+  return { roots: childWorktrees, paths }
 }
 
 /** Each workspace on `hostId` under the parents the sidebar draws it beneath, whoever owns them. */

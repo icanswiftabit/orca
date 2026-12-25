@@ -161,7 +161,7 @@ export function useWorkspaceChatPicker(
       return shown
     }
     const under = offered
-      .filter(({ row }) => nested.get(shown.botId)?.has(row.worktreeId))
+      .filter(({ row }) => nested.get(shown.botId)?.paths.has(row.worktreeId))
       .map((chat) => nestedChat(workspaceChat(chat, hostId, t, intlLocale), chat.row))
     return under.length === 0
       ? shown
@@ -176,13 +176,14 @@ export function useWorkspaceChatPicker(
           .filter(({ address }) => watched.includes(address))
           .map((chat): [string, WorkspaceChatPlace] => {
             const { worktreeId } = chat.row
-            const bot = hostBots.find(({ id }) => nested.get(id)?.has(worktreeId)) ?? null
-            const workspaces = bot && nested.get(bot.id)?.get(worktreeId)
+            const bot = hostBots.find(({ id }) => nested.get(id)?.paths.has(worktreeId)) ?? null
+            const under = bot && nested.get(bot.id)
             return [
               chat.address,
               {
                 bot,
-                workspaces: workspaces ?? sidebarPath(worktreeId),
+                roots: under?.roots ?? [],
+                workspaces: under?.paths.get(worktreeId) ?? sidebarPath(worktreeId),
                 own: ownStep(chat, offered)
               }
             ]
