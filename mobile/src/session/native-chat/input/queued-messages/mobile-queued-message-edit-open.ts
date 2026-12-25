@@ -1,3 +1,4 @@
+import { splitAgentReferenceNotes } from '../../../../../../src/shared/orchestration/mailbox/orchestration-agent-reference'
 import type { QueuedEditLeaseLoss } from '../../../../../../src/shared/native-chat/input/queued-messages/queued-message-edit-lease'
 import {
   queuedMessageEditableText,
@@ -28,10 +29,11 @@ export function createMobileQueuedEdit(
     return null
   }
   const message = args.messages?.find((entry) => entry.messageId === messageId)
-  const text = message ? queuedMessageEditableText(message.body) : null
-  if (!message || text === null) {
+  const sent = message ? queuedMessageEditableText(message.body) : null
+  if (!message || sent === null) {
     return null
   }
+  const { text, notes } = splitAgentReferenceNotes(sent)
   const fingerprint = agentSessionSendBodyFingerprint(sessionId, message.body)
   const scopeKey = `queued-edit:${createUuidV4()}`
   seedMobileQueuedEditInputs(scopeKey, message.body)
@@ -52,6 +54,7 @@ export function createMobileQueuedEdit(
     messageId,
     body: message.body,
     text,
+    notes,
     fingerprint,
     uncertain: false,
     baseKey: mobileQueuedEditValueKey(text, readMobileNativeChatDraftInputs(scopeKey)),

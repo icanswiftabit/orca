@@ -1,4 +1,4 @@
-import { useContext, useEffect, type ReactNode } from 'react'
+import { useContext, useEffect, useLayoutEffect, useState, type ReactNode } from 'react'
 import {
   Node,
   NodeViewWrapper,
@@ -15,6 +15,10 @@ import {
   NativeChatBotMentionTargetContext
 } from '../../native-chat-room-context'
 import { NativeChatBotChatChooser } from './NativeChatBotChatChooser'
+import {
+  setNativeChatAgentPillLabel,
+  writeNativeChatAgentPillLabels
+} from './native-chat-agent-pill-labels'
 import { useNativeChatPillChooser } from './use-native-chat-pill-chooser'
 import { NativeChatPromptPill } from './NativeChatPromptPill'
 import {
@@ -34,30 +38,29 @@ function AgentReferencePill({ node, selected, editor, getPos }: NodeViewProps): 
   const picker = useContext(NativeChatBotChatPickerContext)
   const watchAgent = picker?.watchAgent
   useEffect(() => watchAgent?.(address), [watchAgent, address])
-  const place = picker?.agentPlace?.(address) ?? null
+  const place = picker?.agentPlace ? picker.agentPlace(address) : null
   const path = useWorkspaceChatPath(place)
   const label = path?.join(PATH_SEPARATOR) ?? stored
-  // The sent text and later restores read the path from the pill; not an edit, so undo skips it.
+  const reading = path === undefined
+  const [pill] = useState(() => ({}))
+  // Layout, so an Enter right after the pick already finds the pill.
+  useLayoutEffect(
+    () => setNativeChatAgentPillLabel(editor, pill, { getPos, label, reading }),
+    [label, reading, editor, getPos, pill]
+  )
+  useLayoutEffect(() => () => setNativeChatAgentPillLabel(editor, pill, null), [editor, pill])
   useEffect(() => {
-    const pos = getPos()
-    if (
-      label === stored ||
-      typeof pos !== 'number' ||
-      !editor.isEditable ||
-      editor.view.composing
-    ) {
-      return
+    // Mid-composition the document is the input method's; the send writes the label then.
+    if (label !== stored && editor.isEditable && !editor.view.composing) {
+      writeNativeChatAgentPillLabels(editor)
     }
-    editor.view.dispatch(
-      editor.state.tr.setNodeAttribute(pos, 'label', label).setMeta('addToHistory', false)
-    )
-  }, [label, stored, editor, getPos])
+  }, [label, stored, editor])
   const [first = '', ...rest] = path ?? stored.split(PATH_SEPARATOR)
   const last = rest.pop()
   const target = useContext(NativeChatBotMentionTargetContext)(place?.bot?.id ?? '')
   const listId = picker?.agentList?.(address) ?? null
   const chooser = useNativeChatPillChooser({ editor, node, getPos }, picker, listId ?? '')
-  const pill = (trailing?: ReactNode) => (
+  const drawPill = (trailing?: ReactNode) => (
     <NativeChatPromptPill
       icon={Users}
       // The agent's logo where it was picked from a list that knows it; older drafts keep the generic icon.
@@ -93,10 +96,10 @@ function AgentReferencePill({ node, selected, editor, getPos }: NodeViewProps): 
           {...chooser}
           label={t('components.native-chat.composer.changeChat', 'Change chat')}
         >
-          {pill}
+          {drawPill}
         </NativeChatBotChatChooser>
       ) : (
-        pill()
+        drawPill()
       )}
     </NodeViewWrapper>
   )

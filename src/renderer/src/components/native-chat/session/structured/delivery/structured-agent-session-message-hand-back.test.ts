@@ -2,6 +2,7 @@
 import type { JSONContent } from '@tiptap/react'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { FILE_REFERENCE_NODE } from '../../../composer/editor/native-chat-prompt-document-text'
+import { serializeNativeChatAgentReferences } from '../../../composer/pickers/native-chat-agent-reference-send'
 import { readNativeChatComposerDraft } from '../../../drafts/native-chat-composer-draft-store'
 import { clearNativeChatComposerDraftsForTests } from '../../../drafts/native-chat-draft-reset'
 import { returnMessageToComposer } from './structured-agent-session-message-hand-back'
@@ -52,5 +53,17 @@ describe('returnMessageToComposer file chip restoration', () => {
       { type: 'text', text: '`@/tmp/inline.pdf` ' },
       { type: FILE_REFERENCE_NODE, attrs: { token: '@/tmp/inline.pdf', path: '/tmp/inline.pdf' } }
     ])
+  })
+
+  it('gives a returned mention back as a pill that sends the same routing line again', () => {
+    const address = 'orca_session_id:11111111-1111-4111-8111-111111111111'
+    const sent = `ask @Relay › scout to wait\n\n[Orca agent "Relay › scout": ${address} — message it with orca orchestration send --to ${address} --subject '<topic>' --body '<message>']`
+    returnMessageToComposer('agent-session:hand-back-agent', 'msg-4', [
+      { type: 'text', text: sent }
+    ])
+
+    const draft = readNativeChatComposerDraft('agent-session:hand-back-agent')
+    expect(draft.text).toBe(`ask @Relay › scout (Orca agent ${address}) to wait`)
+    expect(serializeNativeChatAgentReferences(draft.text, draft.document)).toBe(sent)
   })
 })

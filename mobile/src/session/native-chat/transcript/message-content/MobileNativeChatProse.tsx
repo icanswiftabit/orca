@@ -1,3 +1,4 @@
+import { withoutAgentReferenceNotes } from '../../../../../../src/shared/orchestration/mailbox/orchestration-agent-reference'
 import { useNativeChatProseText } from '../../preferences/native-chat-text-settings'
 import { mobileNativeChatMarkdownImageBlock } from './mobile-native-chat-markdown-image-block'
 import { useCallback } from 'react'
@@ -27,13 +28,18 @@ import { useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 
 /** A user message's text as Prose draws it: a Slack message's drawn form in place of the readable
- *  text the message keeps for copy, without attachment tokens already shown as actions. */
+ *  text the message keeps for copy, without attachment tokens already shown as actions or the
+ *  routing lines Orca wrote for the agent. */
 export function userProseText(
-  message: Pick<NativeChatMessage, 'drawnMarkdown'>,
+  message: Pick<NativeChatMessage, 'drawnMarkdown' | 'asker'>,
   text: string
 ): { text: string; slackMentions?: true } {
   return message.drawnMarkdown === undefined
-    ? { text: stripNativeChatAttachmentTokens(text) }
+    ? {
+        text: stripNativeChatAttachmentTokens(
+          message.asker ? text : withoutAgentReferenceNotes(text)
+        )
+      }
     : { text: stripNativeChatAttachmentTokens(message.drawnMarkdown), slackMentions: true }
 }
 

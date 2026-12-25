@@ -1,3 +1,4 @@
+import { withoutAgentReferenceNotes } from '../../../../../../src/shared/orchestration/mailbox/orchestration-agent-reference'
 import { useState } from 'react'
 import { Pressable, ScrollView, Text, View } from 'react-native'
 import { ChevronDown, Goal, Pause, Play, Trash2 } from 'lucide-react-native'
@@ -73,6 +74,7 @@ export function MobileNativeChatThreadGoalStrip({
           hostChanges: changes === 'host',
           agentResumes: threadGoal.agentResumes
         })
+  const objective = withoutAgentReferenceNotes(goal.objective)
   const toggleLabel = expanded
     ? t('chat.goal.collapse', 'Hide full goal')
     : t('chat.goal.expand', 'Show full goal')
@@ -95,7 +97,7 @@ export function MobileNativeChatThreadGoalStrip({
             </View>
             <ScrollView style={styles.objectiveScroll} nestedScrollEnabled>
               <Text style={[styles.text, styles.openText]}>
-                <Text style={styles.status}>{status}</Text> {goal.objective}
+                <Text style={styles.status}>{status}</Text> {objective}
                 <Text style={styles.elapsed}>{` · ${elapsed}${checks ? ` · ${checks}` : ''}`}</Text>
                 {goal.lastCheck
                   ? `\n\n${t('chat.goal.last-check', 'Last goal check')}\n${goal.lastCheck}`
@@ -159,7 +161,7 @@ export function MobileNativeChatThreadGoalStrip({
       ) : (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`${status} ${goal.objective}, ${elapsed}${checks ? `, ${checks}` : ''}`}
+          accessibilityLabel={`${status} ${objective}, ${elapsed}${checks ? `, ${checks}` : ''}`}
           accessibilityHint={toggleLabel}
           accessibilityState={{ expanded }}
           style={({ pressed }) => [styles.line, pressed && styles.pressed]}
@@ -167,7 +169,7 @@ export function MobileNativeChatThreadGoalStrip({
         >
           <Goal size={14} color={colors.textMuted} strokeWidth={2} />
           <Text style={[styles.text, styles.lineText]} numberOfLines={1} ellipsizeMode="tail">
-            <Text style={styles.status}>{status}</Text> {goal.objective}
+            <Text style={styles.status}>{status}</Text> {objective}
           </Text>
           <Text style={[styles.text, styles.elapsed]}>
             {checks ? `${elapsed} · ${checks}` : elapsed}

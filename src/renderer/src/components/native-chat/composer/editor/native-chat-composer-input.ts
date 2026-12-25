@@ -41,6 +41,11 @@ export type NativeChatComposerInput = Pick<
   /** Follows a surviving character through edits; null means it was replaced or deleted. */
   captureInsertion?: () => AttachmentInsertion | undefined
   trackTextPosition?: (offset: number, onChange: (offset: number | null) => void) => () => void
+  /** Puts the paths the agent pills show into the text. */
+  writeAgentLabels?: () => void
+  /** Calls `done` once every agent pill's path is read, or after `limitMs`, with whether it was;
+   *  returns how to stop waiting, or null when no path is being read. */
+  waitForAgentLabels?: (limitMs: number, done: (read: boolean) => void) => (() => void) | null
   insertAgentReferences?: (references: OrchestrationAgentReference[]) => void
   contains?: (node: Node | null) => boolean
   scrollCaretIntoView?: () => void

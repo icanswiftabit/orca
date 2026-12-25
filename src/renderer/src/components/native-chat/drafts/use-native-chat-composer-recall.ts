@@ -1,3 +1,4 @@
+import { writeNativeChatDraftDocument } from './native-chat-draft-views'
 import { useEffect, useState, type RefObject } from 'react'
 import { useNativeChatViewMemory } from '../pane/ownership/native-chat-view-memory'
 import type { NativeChatComposerInput } from '../composer/editor/native-chat-composer-input'
@@ -69,8 +70,11 @@ export function useNativeChatComposerRecall(args: {
       position,
       setPosition,
       isCaretOnVisualEdge: (edge) => inputRef.current?.isCaretOnVisualEdge?.(edge) ?? true,
-      show: (prompt) => {
+      show: (prompt, document) => {
         const input = inputRef.current
+        if (document && scopeKey !== undefined) {
+          writeNativeChatDraftDocument(scopeKey, prompt, document)
+        }
         if (input) {
           input.value = prompt
           input.setSelectionRange(prompt.length, prompt.length)

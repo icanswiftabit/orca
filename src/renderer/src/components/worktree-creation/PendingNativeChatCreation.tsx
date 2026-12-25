@@ -1,3 +1,4 @@
+import { nativeChatSentWordBlocks } from '../../../../shared/native-chat/transcript/messages/native-chat-sent-word-blocks'
 import React from 'react'
 import { useAppStore } from '@/store/index'
 import { useAppStoreEntry } from '@/store/use-app-store-keys'
@@ -316,7 +317,7 @@ function HeldMessageRow({
     () => pendingNativeChatHeldMessage(creationId, text, images),
     [creationId, images, text]
   )
-  const { markdown, prose } = deriveNativeChatRowContent(message.blocks)
+  const { markdown, prose } = deriveNativeChatRowContent(nativeChatSentWordBlocks(message))
   return (
     <NativeChatUserMessageRow
       message={message}

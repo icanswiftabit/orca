@@ -1,3 +1,4 @@
+import { splitAgentReferenceNotes } from '../../../../../../../shared/orchestration/mailbox/orchestration-agent-reference'
 import type { JSONContent } from '@tiptap/react'
 import {
   nativeChatReplyTargetFromSentText,
@@ -21,8 +22,10 @@ import { unavailableNativeChatComposerDraftImage } from '../../../drafts/native-
 import { promptMarkersToImageReferences } from '../../../../../../../shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import {
   FILE_REFERENCE_NODE,
+  promptDocumentText,
   promptLeafString,
   promptTextContent,
+  seedPromptAgentReferences,
   seedPromptSkillReferences
 } from '../../../composer/editor/native-chat-prompt-document-text'
 
@@ -138,7 +141,8 @@ export function returnMessageToComposer(
     replyCustody !== null &&
     restoreNativeChatReplyTarget(composerScopeKey, reply, replyCustody)
   const sentText = reply && !restored ? sent : rest
-  const text = promptMarkersToImageReferences(sentText, imageIds)
+  const { text: words, notes } = splitAgentReferenceNotes(sentText)
+  let text = promptMarkersToImageReferences(words, imageIds)
   if (text === '' && images.length === 0) {
     return true
   }
@@ -148,12 +152,17 @@ export function returnMessageToComposer(
         (path) => isAttachmentCardPath(path) || isNativeChatStagedUploadPath(path)
       )
     : []
-  let document = skills?.length || fileSpans.length > 0 ? promptTextContent(text) : undefined
+  let document =
+    skills?.length || fileSpans.length > 0 || notes.length > 0 ? promptTextContent(text) : undefined
   if (document && fileSpans.length > 0) {
     document = seedPromptFileReferences(document, fileSpans)
   }
   if (document && skills?.length) {
     document = seedPromptSkillReferences(document, skills)
+  }
+  if (document && notes.length > 0) {
+    document = seedPromptAgentReferences(document, notes)
+    text = promptDocumentText(document)
   }
   // Stable image ids make repeated hand-back idempotent despite later typing.
   return appendToNativeChatComposerDraft(

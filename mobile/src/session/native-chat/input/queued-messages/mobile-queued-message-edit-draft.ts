@@ -1,3 +1,7 @@
+import {
+  withAgentReferenceNotes,
+  type AgentReferenceNote
+} from '../../../../../../src/shared/orchestration/mailbox/orchestration-agent-reference'
 import type {
   QueuedEditLease,
   QueuedEditLeaseLoss
@@ -79,6 +83,8 @@ export type MobileQueuedEditDraft = {
   messageId: string
   body: AgentSessionQueuedMessage['body']
   text: string
+  /** The routing lines the message was sent with; the box shows the words without them. */
+  notes: readonly AgentReferenceNote[]
   fingerprint: string
   baseKey: string
   kept: {
@@ -110,12 +116,17 @@ export function closeMobileQueuedEditDraft(
       inputs.images.some((image) => sameMobileQueuedEditImage(entry.image, image))
     )
     const text = dirty
-      ? queuedEditTextForKeptImages(
-          edit.text,
-          inputs.images.map(({ id }) => id),
-          inputs.images
-            .filter((image) => !kept.some((entry) => sameMobileQueuedEditImage(entry.image, image)))
-            .map(({ id }) => id)
+      ? withAgentReferenceNotes(
+          queuedEditTextForKeptImages(
+            edit.text,
+            inputs.images.map(({ id }) => id),
+            inputs.images
+              .filter(
+                (image) => !kept.some((entry) => sameMobileQueuedEditImage(entry.image, image))
+              )
+              .map(({ id }) => id)
+          ),
+          edit.notes
         )
       : ''
     if (dirty && edit.destination) {
@@ -146,9 +157,12 @@ export function serializeMobileQueuedEdit(
 ) {
   const inputs = readMobileNativeChatDraftInputs(edit.scopeKey)
   return {
-    text: nativeChatTextWithFileReferences(
-      edit.text,
-      inputs.files.flatMap(({ path }) => (path ? [{ path }] : []))
+    text: withAgentReferenceNotes(
+      nativeChatTextWithFileReferences(
+        edit.text,
+        inputs.files.flatMap(({ path }) => (path ? [{ path }] : []))
+      ),
+      edit.notes
     ),
     ...(imagesCapable
       ? {

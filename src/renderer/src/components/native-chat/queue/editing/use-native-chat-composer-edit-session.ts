@@ -1,3 +1,4 @@
+import { useNativeChatSettledSend } from '../../composer/submit/use-native-chat-settled-send'
 import { readNativeChatComposerDraft } from '../../drafts/native-chat-composer-draft-store'
 import type { NativeChatSendClassification } from '../../../../../../shared/native-chat/input/commands/native-chat-slash-commands'
 import { captureNativeChatEditDraftDestination } from '../../drafts/native-chat-composer-draft-memory'
@@ -137,18 +138,27 @@ export function useNativeChatComposerEditSession({
     },
     [editSession, setNotice, acceptsText]
   )
-  const sendOrQueue = useSendAfterDictation(root, submission.send, draftScopeKey)
+  const whenSettled = useNativeChatSettledSend(ptyCommandRouting.textareaRef, draftScopeKey)
+  const sendLatest = useLatestHandler(submission.send)
+  const sendSettled = useCallback(
+    (intent?: NativeChatComposerSendIntent) => whenSettled(() => sendLatest(intent)),
+    [sendLatest, whenSettled]
+  )
+  const sendOrQueue = useSendAfterDictation(root, sendSettled, draftScopeKey)
+  const saveLatest = useLatestHandler(() => {
+    if (!disabled && !sendHeld && editSession?.canSave) {
+      editSession.save()
+    }
+  })
   const send = useCallback(
     (intent?: NativeChatComposerSendIntent) => {
-      if (!editSession) {
+      if (isEditing) {
+        whenSettled(saveLatest)
+      } else {
         sendOrQueue(intent)
-        return
-      }
-      if (!disabled && !sendHeld && editSession.canSave) {
-        editSession.save()
       }
     },
-    [disabled, editSession, sendHeld, sendOrQueue]
+    [isEditing, saveLatest, sendOrQueue, whenSettled]
   )
   const submit = useLatestHandler(() => send())
   // Notes may send with the draft only when Enter would deliver it as a message, never run it as a command.

@@ -1,3 +1,7 @@
+import {
+  splitAgentReferenceNotes,
+  withAgentReferenceNotes
+} from '../../../src/shared/orchestration/mailbox/orchestration-agent-reference'
 import { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
 import { mapWithConcurrency } from '../../../src/shared/concurrency/map-with-concurrency'
 import { useHostProtocolGates } from '../components/host-connection/host-protocol-gates-context'
@@ -118,7 +122,13 @@ async function prepareMessageDraft(
     uncopyableImages += 1
     return block
   })
-  const fallbackText = nativeChatMessageCopyText({ role: message.role, blocks })
+  // The copied words lose their routing lines, which the new chat's agent still needs.
+  const fallbackText = withAgentReferenceNotes(
+    nativeChatMessageCopyText({ role: message.role, blocks }),
+    blocks.flatMap((block) =>
+      block.type === 'text' ? splitAgentReferenceNotes(block.text).notes : []
+    )
+  )
   const hasImage = blocks.some((b) => b.type === 'image-ref' && Boolean(b.path))
   if (uncopyableImages > 0 && !hasImage && !fallbackText.trim()) {
     return report(translate('chat.newChat.imageCopyFailed', "Couldn't copy this message's image."))

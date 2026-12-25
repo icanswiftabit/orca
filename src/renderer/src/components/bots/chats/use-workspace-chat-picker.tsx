@@ -191,7 +191,12 @@ export function useWorkspaceChatPicker(
       ),
     [offered, watched, hostBots, nested, sidebarPath]
   )
-  const agentPlace = useCallback((address: string) => places.get(address) ?? null, [places])
+  const reading = read === null || read.status === 'loading'
+  const agentPlace = useCallback(
+    (address: string) =>
+      places.get(address) ?? (reading || !watched.includes(address) ? undefined : null),
+    [places, reading, watched]
+  )
   const agentList = useCallback(
     (address: string): string | null => {
       const place = places.get(address)

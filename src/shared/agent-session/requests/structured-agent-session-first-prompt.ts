@@ -6,6 +6,7 @@ import { claudeSavedPromptBlocks } from '../view/messages/claude-saved-prompt'
 import { isStructuredAgentSessionCommandEntry } from './structured-agent-session-command-entry'
 import { orcaDispatchTaskBodyOffset } from '../../orchestration/workers/orca-dispatch-status-prompt'
 import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
+import { withoutAgentReferenceNotes } from '../../orchestration/mailbox/orchestration-agent-reference'
 import { splitBotMentions } from '../../bots/turns/bot-mention-context'
 import { stripSentImagePromptMarkers } from '../../native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 
@@ -48,7 +49,9 @@ export function firstStructuredAgentSessionPrompt(
         }
         const text = isWorkerTask
           ? block.text.slice(orcaDispatchTaskBodyOffset(block.text) ?? 0)
-          : block.text
+          : body.from
+            ? block.text
+            : withoutAgentReferenceNotes(block.text)
         // A title names what was asked; `[Image #N]` only says where an image sat.
         prompt += sliceAtCodeUnitLimit(
           splitBotMentions(stripSentImagePromptMarkers(text, imageCount))

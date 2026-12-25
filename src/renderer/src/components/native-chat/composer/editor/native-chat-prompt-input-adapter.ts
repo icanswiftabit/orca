@@ -6,6 +6,10 @@ import type { RefObject } from 'react'
 import type { NativeChatComposerDraft } from '../../drafts/native-chat-composer-draft-storage'
 import { readNativeChatDraftSnapshot } from '../../drafts/native-chat-draft-views'
 import { insertAgentReferences } from './native-chat-agent-reference'
+import {
+  waitForNativeChatAgentPillPaths,
+  writeNativeChatAgentPillLabels
+} from './native-chat-agent-pill-labels'
 import { isNativeChatComposerEditorDisposed } from './native-chat-composer-editor-owner'
 import {
   attachmentOrder,
@@ -152,6 +156,8 @@ export function createNativeChatPromptInput({
         ? () => {}
         : textPositions.track(editor.state.doc, offset, changed),
     insertAgentReferences: whenLive((references) => insertAgentReferences(editor, references)),
+    writeAgentLabels: whenLive(() => writeNativeChatAgentPillLabels(editor)),
+    waitForAgentLabels: (limitMs, done) => waitForNativeChatAgentPillPaths(editor, limitMs, done),
     // Pastes and dictation come through here; each undoes on its own.
     insertText: whenLive((text) =>
       pastePromptContent(editor.view, editor.schema.nodeFromJSON(promptTextContent(text)))

@@ -19,9 +19,12 @@ export type WorkspaceChatPlace = {
 
 const NO_ROOTS: readonly Worktree[] = []
 
-/** The place as the sidebar nests it, outermost first; null until its bot's chats are read. The chat
- *  step is the one the sidebar lists the workspace under, left out when it lists it under none. */
-export function useWorkspaceChatPath(place: WorkspaceChatPlace | null): readonly string[] | null {
+/** The place as the sidebar nests it, outermost first; undefined while the place or its bot's chats
+ *  are being read, null when they can't be. The chat step is the one the sidebar lists the workspace
+ *  under, left out when it lists it under none. */
+export function useWorkspaceChatPath(
+  place: WorkspaceChatPlace | null | undefined
+): readonly string[] | null | undefined {
   const t = useTranslate()
   const bot = place?.bot ?? null
   const { chats, workspaceChats, workspaceChatsByHost, state } = useBotOwnChatTree(bot)
@@ -30,7 +33,7 @@ export function useWorkspaceChatPath(place: WorkspaceChatPlace | null): readonly
   const lineLive = useBotLineLive(useLiveWorkspaceStatuses(viewedIds))
   return useMemo(() => {
     if (!place) {
-      return null
+      return place
     }
     const { roots, workspaces, own } = place
     const steps = [...workspaces.slice(0, -1).map((row) => row.displayName), own]
@@ -38,7 +41,7 @@ export function useWorkspaceChatPath(place: WorkspaceChatPlace | null): readonly
       return steps.map(oneLine)
     }
     if (state !== 'ready') {
-      return null
+      return state === 'loading' ? undefined : null
     }
     const chat = groupBotWorkspacesByChat(
       chats,

@@ -1,5 +1,12 @@
 // Derive recall from the visible conversation at keypress so reloads, remounts and other clients’ sends need no separate history.
 
+import type { JSONContent } from '@tiptap/react'
+import { splitAgentReferenceNotes } from '../../../../../shared/orchestration/mailbox/orchestration-agent-reference'
+import {
+  promptDocumentText,
+  promptTextContent,
+  seedPromptAgentReferences
+} from '../composer/editor/native-chat-prompt-document-text'
 import { deriveNativeChatRowContent } from '../../../../../shared/native-chat/transcript/row-content/native-chat-row-content'
 import { stripSentImagePromptMarkers } from '../../../../../shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import { projectNativeChatTranscriptMessages } from '../../../../../shared/native-chat/transcript/native-chat-transcript-projection'
@@ -18,7 +25,12 @@ export type NativeChatRecallSource = {
   withoutImageMarkers?: boolean
 }
 
-export type NativeChatSentPrompt = { id: string; prompt: string }
+export type NativeChatSentPrompt = {
+  id: string
+  prompt: string
+  /** The prompt with the agents it mentioned as pills; absent when it mentioned none. */
+  document?: JSONContent
+}
 
 /** Everything the composer's keydown needs to recall; absent leaves the arrows to the caret. */
 export type NativeChatComposerRecall = {
@@ -28,7 +40,7 @@ export type NativeChatComposerRecall = {
   /** False keeps an arrow key moving the caret inside a recalled multi-line prompt. */
   isCaretOnVisualEdge: (edge: 'start' | 'end') => boolean
   /** Set the caret at keypress; relying on draft sync would preserve the previous prompt’s caret. */
-  show: (prompt: string) => void
+  show: (prompt: string, document?: JSONContent) => void
 }
 
 /** Stable ids survive incoming messages; editing the recalled text ends recall. */
@@ -44,8 +56,13 @@ export function isNativeChatRecallActive(
 /** Oldest first. Text only: an images-only send has nothing to recall. */
 export function nativeChatSentPrompts(source: NativeChatRecallSource): NativeChatSentPrompt[] {
   const prompts: NativeChatSentPrompt[] = []
-  const push = (id: string, text: string): void => {
-    const prompt = text.trim()
+  const push = (id: string, sent: string): void => {
+    const { text, notes } = splitAgentReferenceNotes(sent)
+    const document =
+      notes.length > 0
+        ? seedPromptAgentReferences(promptTextContent(text.trim()), notes)
+        : undefined
+    const prompt = document ? promptDocumentText(document) : text.trim()
     if (prompt === '') {
       return
     }
@@ -53,7 +70,7 @@ export function nativeChatSentPrompts(source: NativeChatRecallSource): NativeCha
     if (prompts.at(-1)?.prompt === prompt) {
       prompts.pop()
     }
-    prompts.push({ id, prompt })
+    prompts.push({ id, prompt, ...(document ? { document } : {}) })
   }
   const commands = source.commands ?? []
   let nextCommand = 0
@@ -102,7 +119,11 @@ export function stepNativeChatPromptRecall(input: {
   prompts: readonly NativeChatSentPrompt[]
   position: NativeChatRecallPosition | null
   draft: string
-}): { position: NativeChatRecallPosition | null; draft: string } | null {
+}): {
+  position: NativeChatRecallPosition | null
+  draft: string
+  document?: JSONContent
+} | null {
   const { prompts, position, draft } = input
   let active = -1
   if (isNativeChatRecallActive(position, draft)) {
@@ -120,7 +141,11 @@ export function stepNativeChatPromptRecall(input: {
       ? prompts[active + 1]
       : prompts[active < 0 ? prompts.length - 1 : active - 1]
   if (next) {
-    return { position: { id: next.id, recalled: next.prompt }, draft: next.prompt }
+    return {
+      position: { id: next.id, recalled: next.prompt },
+      draft: next.prompt,
+      ...(next.document ? { document: next.document } : {})
+    }
   }
   return input.direction === 'forward' ? { position: null, draft: '' } : null
 }

@@ -3,7 +3,7 @@ import { renderHook } from '@testing-library/react'
 import { Node } from '@tiptap/core'
 import { Editor } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import {
   botMentionSpec,
   botMentionText,
@@ -19,6 +19,8 @@ import {
   writeNativeChatDraftDocument
 } from '../../drafts/native-chat-draft-views'
 import { useNativeChatPickerCompletion } from '../pickers/use-native-chat-picker-completion'
+import { useNativeChatSettledSend } from '../submit/use-native-chat-settled-send'
+import { setNativeChatAgentPillLabel } from './native-chat-agent-pill-labels'
 import { nativeChatPromptExtensions } from './native-chat-prompt-extensions'
 import { createNativeChatPromptInput } from './native-chat-prompt-input-adapter'
 import { createPromptTextPositionTracking } from './native-chat-prompt-text-position'
@@ -129,4 +131,62 @@ it('keeps a picked agent and its saved draft when its pill renames itself while 
     text: 'ask @Relay › scout (Orca agent a1) ',
     document: { content: [{ content: line }] }
   })
+})
+
+it('sends a mention with the path its pill shows, though Enter came while the path was read', async () => {
+  vi.useFakeTimers()
+  const live = new Editor({
+    extensions: nativeChatPromptExtensions(),
+    content: {
+      type: 'doc',
+      content: [
+        {
+          type: 'paragraph',
+          content: [
+            {
+              type: 'nativeChatAgentReference',
+              attrs: { label: 'scout', address: 'a1', hostKey: 'local', agentType: '' }
+            }
+          ]
+        }
+      ]
+    }
+  })
+  editor = live
+  const input = createNativeChatPromptInput({
+    editor: live,
+    scopeKey: undefined,
+    adopted: { current: undefined },
+    applyPosition: () => {},
+    textPositions: createPromptTextPositionTracking()
+  })
+  const { result } = renderHook(() => useNativeChatSettledSend({ current: input }, 'tab'))
+  const sent: string[] = []
+  const send = (): void => result.current(() => sent.push(input.value))
+  const pill = {}
+  const shows = (label: string, reading: boolean): void =>
+    setNativeChatAgentPillLabel(live, pill, { getPos: () => 1, label, reading })
+
+  shows('scout', true)
+  send()
+  send()
+  expect(sent).toEqual([])
+  shows('Relay › scout', false)
+  await Promise.resolve()
+  expect(sent).toEqual(['@Relay › scout (Orca agent a1)'])
+
+  // A pill that couldn't write its path down, as during an input-method composition.
+  shows('Relay › Home › scout', false)
+  send()
+  expect(sent[1]).toBe('@Relay › Home › scout (Orca agent a1)')
+
+  // A path that never comes doesn't keep the message.
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  shows('scout', true)
+  send()
+  vi.advanceTimersByTime(2000)
+  expect(sent[2]).toBe('@scout (Orca agent a1)')
+  expect(warn).toHaveBeenCalledOnce()
+  warn.mockRestore()
+  vi.useRealTimers()
 })

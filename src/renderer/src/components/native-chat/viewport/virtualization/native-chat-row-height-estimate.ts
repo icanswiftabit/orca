@@ -4,7 +4,7 @@ import { nativeChatProseToMarkdown } from '../../../../../../shared/native-chat/
 import { agentMessageIsCompact } from '../../../../../../shared/agent-session/view/messages/agent-message-presentation'
 import { nativeChatMessageDrawsOneLineRow } from '../../../../../../shared/native-chat/transcript/events/native-chat-activity-rows'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
-import { withoutSentImagePromptMarkers } from '../../../../../../shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
+import { nativeChatSentWordBlocks } from '../../../../../../shared/native-chat/transcript/messages/native-chat-sent-word-blocks'
 import { deriveNativeChatRowContent } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-row-content'
 import {
   NATIVE_CHAT_USER_MESSAGE_FOLDED_PX,
@@ -130,7 +130,7 @@ export function nativeChatRowContentMetrics(
   ) {
     return cached.metrics
   }
-  const content = deriveNativeChatRowContent(withoutSentImagePromptMarkers(message))
+  const content = deriveNativeChatRowContent(nativeChatSentWordBlocks(message))
   const scanLimit = Math.ceil(maxLines * Math.max(1, typography.charsPerLine))
   const charBudget = Math.max(601, scanLimit)
   const markdown = nativeChatProseToMarkdown(content.prose, charBudget)

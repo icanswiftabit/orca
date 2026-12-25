@@ -1,4 +1,9 @@
 import {
+  mayHoldAgentReferences,
+  splitAgentReferenceNotes
+} from '../../../../../../shared/orchestration/mailbox/orchestration-agent-reference'
+import { serializeNativeChatAgentReferences } from '../../composer/pickers/native-chat-agent-reference-send'
+import {
   nativeChatReplyTargetFromSentText,
   readNativeChatReplyTarget,
   releaseNativeChatReplyScope,
@@ -22,7 +27,9 @@ import { pickedSkillsInText } from '../../../../../../shared/agent-session/reque
 import { createNonSecureContextUuid as createUuidV4 } from '../../../../../../shared/identifiers/non-secure-context-uuid'
 import { promptSkillRefs } from '../../composer/editor/native-chat-prompt-document'
 import {
+  promptDocumentText,
   promptTextContent,
+  seedPromptAgentReferences,
   seedPromptSkillReferences,
   withoutImageReferenceNodes
 } from '../../composer/editor/native-chat-prompt-document-text'
@@ -79,13 +86,18 @@ export function createNativeChatQueuedEditDraft(
   if (reply) {
     setNativeChatReplyTarget(scopeKey, reply, { ephemeral: true })
   }
-  const text = promptMarkersToImageReferences(
-    rest,
+  const { text: own, notes } = splitAgentReferenceNotes(rest)
+  const words = promptMarkersToImageReferences(
+    own,
     kept.map(({ id }) => id)
   )
+  const document = seedPromptAgentReferences(
+    seedPromptSkillReferences(promptTextContent(words), body.skills),
+    notes
+  )
   const initial: NativeChatComposerDraft = {
-    text,
-    document: seedPromptSkillReferences(promptTextContent(text), body.skills),
+    text: notes.length > 0 ? promptDocumentText(document) : words,
+    document,
     images: kept.map(({ id, block }) => ({ id, path: block.path ?? block.url ?? '' }))
   }
   openNativeChatEditDraft(scopeKey, initial)
@@ -106,7 +118,9 @@ export function nativeChatQueuedEditInput(
 ): QueuedMessageEdit {
   const draft = readNativeChatComposerDraft(edit.scopeKey)
   const words = imageReferencesToPromptMarkers(
-    resolveNativeChatPastedText(edit.scopeKey, draft.text),
+    mayHoldAgentReferences(draft.text)
+      ? serializeNativeChatAgentReferences(draft.text, draft.document, draft.pastedTextFiles)
+      : resolveNativeChatPastedText(edit.scopeKey, draft.text),
     draft.images.map(({ id }) => id)
   )
   const reply = readNativeChatReplyTarget(edit.scopeKey)

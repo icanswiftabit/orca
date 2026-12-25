@@ -1,6 +1,7 @@
 import { ownRetainedString } from '../../../shared/text/own-retained-string'
 import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 import { withoutNativeChatVisualDirectiveLines } from '../../../shared/native-chat/visuals/native-chat-visual-directive'
+import { withoutAgentReferenceNotes } from '../../../shared/orchestration/mailbox/orchestration-agent-reference'
 import { readAgentSessionContinuationSourceTitle } from '../../../shared/agent-session/conversation-context/agent-session-continuation-source-title'
 import { isClaudeToolResultContent } from '../../../shared/agent-hook-listener/providers/claude/transcripts/claude-tool-content'
 import { isWhitespaceCode } from '../../../shared/text/whitespace-code'
@@ -68,7 +69,8 @@ export function normalizePreviewText(value: string, role?: string): string | nul
 }
 
 function previewSource(text: string, dropVisualLines: boolean): string {
-  return dropVisualLines ? withoutNativeChatVisualDirectiveLines(text) : text
+  const strip = dropVisualLines ? withoutNativeChatVisualDirectiveLines : withoutAgentReferenceNotes
+  return strip(text)
 }
 
 function normalizeContentText(

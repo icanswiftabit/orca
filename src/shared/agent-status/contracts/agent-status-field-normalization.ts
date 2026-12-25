@@ -2,6 +2,7 @@
 
 import { flattenRetainedSlice } from '../../text/flatten-retained-slice'
 import { compactDispatchPromptForStatus } from '../../orchestration/workers/orca-dispatch-status-prompt'
+import { withoutAgentReferenceNotes } from '../../orchestration/mailbox/orchestration-agent-reference'
 import { BOT_CREATED_STATUS_LABEL, isBotCreatedKickoff } from '../../bot-created-kickoff'
 import { tookOverStatusLabel } from '../../native-chat/took-over-notice'
 import { isWhitespaceCode } from '../../text/whitespace-code'
@@ -56,7 +57,8 @@ export function normalizePromptField(value: unknown): string {
       value,
       AGENT_STATUS_MAX_FIELD_LENGTH,
       normalizeSingleLinePreview
-    ) ?? normalizeSingleLinePreview(value, AGENT_STATUS_MAX_FIELD_LENGTH)
+    ) ??
+    normalizeSingleLinePreview(withoutAgentReferenceNotes(value), AGENT_STATUS_MAX_FIELD_LENGTH)
   )
 }
 

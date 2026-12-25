@@ -1,3 +1,4 @@
+import { withoutAgentReferenceNotes } from '../../../../../../shared/orchestration/mailbox/orchestration-agent-reference'
 import { NativeChatThreadGoalBanner } from '../../session/goals/NativeChatThreadGoalBanner'
 import type { StructuredAgentSessionThreadGoal } from '../../session/goals/use-structured-agent-session-thread-goal'
 import type { NativeChatImageRuntimeContext } from '../../media/images/native-chat-image-runtime-context'
@@ -98,7 +99,7 @@ function NativeChatStructuredGoalStrip(props: {
       goal={threadGoal.goal}
       objectiveContent={
         <NativeChatTextAttachments
-          content={threadGoal.goal.objective}
+          content={withoutAgentReferenceNotes(threadGoal.goal.objective)}
           structured
           runtimeContext={props.runtimeContext}
           renderText={(text) => text}

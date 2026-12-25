@@ -1,3 +1,4 @@
+import { withoutAgentReferenceNotes } from '../../../../../../src/shared/orchestration/mailbox/orchestration-agent-reference'
 import { stripSentImagePromptMarkers } from '../../../../../../src/shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import type { AgentSessionFailureFact } from '../../../../../../src/shared/agent-session/failures/agent-session-failure'
 import { mobileTuiAgentLabel } from '../../../../agents/mobile-tui-agents'
@@ -105,7 +106,7 @@ export function mobileQueuedMessageCards(
     line: queuedMessageCardLine({
       ...card,
       displayText: stripSentImagePromptMarkers(
-        card.displayText ?? card.text,
+        card.displayText ?? withoutAgentReferenceNotes(card.text),
         card.images?.length ?? 0
       )
     }),

@@ -10,7 +10,7 @@ import {
   deriveNativeChatRowContent,
   nativeChatRowRendersContent
 } from '../../../native-chat/transcript/row-content/native-chat-row-content'
-import { withoutSentImagePromptMarkers } from '../../../native-chat/transcript/images/native-chat-sent-image-prompt-markers'
+import { nativeChatSentWordBlocks } from '../../../native-chat/transcript/messages/native-chat-sent-word-blocks'
 import { isNativeChatDirectiveLine } from '../../../native-chat/visuals/native-chat-visual-directive'
 import { iterateProcessOutputLines } from '../../../process-observation/process-output-field-scanner'
 import { createMarkdownFenceTracker } from '../../../markdown/markdown-fence-scanner'
@@ -70,13 +70,14 @@ const previews = new WeakMap<readonly NativeChatBlock[], NativeChatUserMessagePr
 
 /** Share preview formatting between loaded transcript rows and outline entries. */
 export function nativeChatUserMessagePreview(
-  message: Pick<NativeChatMessage, 'role' | 'blocks'>
+  message: Pick<NativeChatMessage, 'role' | 'blocks'> &
+    Partial<Pick<NativeChatMessage, 'from' | 'asker'>>
 ): NativeChatUserMessagePreview {
   const cached = previews.get(message.blocks)
   if (cached) {
     return cached
   }
-  const content = deriveNativeChatRowContent(withoutSentImagePromptMarkers(message))
+  const content = deriveNativeChatRowContent(nativeChatSentWordBlocks(message))
   const preview = {
     text: content.markdown.replace(/\s+/g, ' ').trim(),
     imageCount: content.prose.filter((block) => block.type === 'image-ref').length
