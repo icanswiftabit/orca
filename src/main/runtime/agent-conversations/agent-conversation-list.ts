@@ -8,7 +8,8 @@ import type {
 } from '../../../shared/agent-status/contracts/agent-status-types'
 import type {
   RuntimeWorktreeAgentRow,
-  RuntimeWorktreePsResult
+  RuntimeWorktreePsResult,
+  RuntimeWorktreePsSummary
 } from '../../../shared/worktree/catalog/runtime-worktree-contracts'
 import { structuredAgentSessionIdFromTabId } from '../../../shared/agent-session/view/structured-agent-session-tab-id'
 import { resolveLineageRunningSession } from '../orchestration/addressing/session-lineage/structured-session-lineage'
@@ -43,13 +44,7 @@ export function projectAgentConversationList(
         state: row.state,
         ...(row.mainAgent ? { mainAgentState: row.mainAgent.state } : {}),
         ...(row.workingMode ? { workingMode: row.workingMode } : {}),
-        worktreeId: worktree.worktreeId,
-        workspace: worktree.displayName,
-        ...(worktree.repo && worktree.workspaceKind !== 'folder-workspace'
-          ? { repo: worktree.repo }
-          : {}),
-        ...(worktree.branch ? { branch: worktree.branch } : {}),
-        ...(worktree.hostId ? { hostId: worktree.hostId } : {}),
+        ...agentConversationWorkspace(worktree),
         paneKey: row.paneKey,
         title: agentConversationTitle(row),
         lastAssistantMessage: row.lastAssistantMessage,
@@ -61,6 +56,20 @@ export function projectAgentConversationList(
     agents,
     truncated: ps.truncated,
     ...(ps.hostScope ? { hostScope: ps.hostScope } : {})
+  }
+}
+
+export function agentConversationWorkspace(
+  worktree: RuntimeWorktreePsSummary
+): Pick<AgentConversationRow, 'worktreeId' | 'workspace' | 'repo' | 'branch' | 'hostId'> {
+  return {
+    worktreeId: worktree.worktreeId,
+    workspace: worktree.displayName,
+    ...(worktree.repo && worktree.workspaceKind !== 'folder-workspace'
+      ? { repo: worktree.repo }
+      : {}),
+    ...(worktree.branch ? { branch: worktree.branch } : {}),
+    ...(worktree.hostId ? { hostId: worktree.hostId } : {})
   }
 }
 

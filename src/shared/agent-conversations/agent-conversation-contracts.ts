@@ -14,6 +14,8 @@ export type AgentConversationRow = {
   kind: AgentConversationKind
   agent: string | null
   state: AgentStatusState
+  /** No turn has run in this chat yet; listed only when asked for, with `state` `done`. */
+  unstarted?: true
   /** The lead agent's state, even when background work keeps the combined state working. */
   mainAgentState?: AgentStatusState
   /** The host's working mode, when known. */

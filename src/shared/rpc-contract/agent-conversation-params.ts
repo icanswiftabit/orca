@@ -12,7 +12,9 @@ import { requiredString } from './rpc-param-primitives'
 export const AgentListParams = lazyZodSchema(() =>
   z.object({
     worktreeId: z.string().min(1).optional(),
-    state: z.enum(AGENT_STATUS_STATES).optional()
+    state: z.enum(AGENT_STATUS_STATES).optional(),
+    /** Also the open chats no turn has run in, which have no agent status to list. */
+    includeUnstarted: z.boolean().optional()
   })
 )
 

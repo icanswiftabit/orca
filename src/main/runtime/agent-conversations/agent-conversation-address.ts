@@ -29,11 +29,26 @@ export type ResolvedAgentConversation =
     }
   | { kind: 'terminal'; orcaSessionId: OrcaSessionId }
 
+type RecordStoreOpener = { openAgentSessionRecordStore(): Promise<AgentSessionRecordStore> }
+
+/** This host's chat records, opened if nothing has yet; null when they can't be read. */
+export async function openConversationRecords(
+  runtime: RecordStoreOpener
+): Promise<AgentSessionRecordReader | null> {
+  return (
+    readAgentSessionRecordStore() ??
+    (await runtime
+      .openAgentSessionRecordStore()
+      .then(conversationRecordReader)
+      .catch(() => null))
+  )
+}
+
 /** One Orca session ID to the conversation it names on this host: chats first, from the chat
  *  store alone, then this host's terminal agent ids. Resolution reads records only; it never
  *  needs, starts or wakes a running agent. */
 export async function resolveAgentConversation(
-  runtime: { openAgentSessionRecordStore(): Promise<AgentSessionRecordStore> },
+  runtime: RecordStoreOpener,
   input: string
 ): Promise<ResolvedAgentConversation> {
   const text = input.trim()
@@ -44,12 +59,7 @@ export async function resolveAgentConversation(
     )
   }
   const id = orcaSessionIdOf(text)
-  const store =
-    readAgentSessionRecordStore() ??
-    (await runtime
-      .openAgentSessionRecordStore()
-      .then(conversationRecordReader)
-      .catch(() => null))
+  const store = await openConversationRecords(runtime)
   // A provider's own id is matched as typed; only Orca IDs are respelled.
   const asTyped = store ? lookupOrcaAgentSession(store, text) : null
   if (asTyped?.kind === 'provider-id') {

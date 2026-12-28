@@ -64,7 +64,12 @@ function useWorkspaceChatsRead(hostId: ExecutionHostId | null) {
         setLatest(read)
       }
     }
-    void callBotRpc<AgentListResult>({ hostId }, 'agent.list', {}, { timeoutMs: READ_TIMEOUT_MS })
+    void callBotRpc<AgentListResult>(
+      { hostId },
+      'agent.list',
+      { includeUnstarted: true },
+      { timeoutMs: READ_TIMEOUT_MS }
+    )
       .then(({ agents }) => settle({ hostId, status: 'ready', agents }))
       .catch((error: unknown) =>
         settle({
@@ -303,8 +308,9 @@ function workspaceChat(
     title,
     search: [row.workspace, branch, row.repo ?? '', title].join('\n'),
     icon: <AgentTypeIcon agentType={row.agent} size={14} className="size-3.5" />,
-    line:
-      (row.state === 'done' && row.lastAssistantMessage?.trim()) || agentStateLabel(row.state, t),
+    line: row.unstarted
+      ? t('bots.chats.noMessages', 'No messages yet')
+      : (row.state === 'done' && row.lastAssistantMessage?.trim()) || agentStateLabel(row.state, t),
     time: row.updatedAt > 0 ? formatUiShortTimeAgo(row.updatedAt, intlLocale) : null,
     plain: false,
     reference: {

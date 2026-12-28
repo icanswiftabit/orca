@@ -17,7 +17,11 @@ import {
   agentConversationPlaces,
   projectAgentConversationList
 } from '../../../agent-conversations/agent-conversation-list'
-import { resolveAgentConversation } from '../../../agent-conversations/agent-conversation-address'
+import {
+  openConversationRecords,
+  resolveAgentConversation
+} from '../../../agent-conversations/agent-conversation-address'
+import { unstartedAgentConversations } from '../../../agent-conversations/agent-conversation-unstarted'
 import { readAgentConversation } from '../../../agent-conversations/agent-conversation-read'
 import { sendToAgentConversation } from '../../../agent-conversations/agent-conversation-send'
 import { waitForAgentSend } from '../../../agent-conversations/agent-conversation-wait'
@@ -33,13 +37,27 @@ export const AGENT_CONVERSATION_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: AgentListParams,
-    handler: async (params, { runtime }): Promise<AgentListResult> =>
-      projectAgentConversationList(
-        await runtime.getWorktreePs(AGENT_LIST_WORKTREE_LIMIT, true, false, params.worktreeId, {
-          includeSidebarHidden: true
-        }),
-        params
+    handler: async (params, { runtime }): Promise<AgentListResult> => {
+      const ps = await runtime.getWorktreePs(
+        AGENT_LIST_WORKTREE_LIMIT,
+        true,
+        false,
+        params.worktreeId,
+        { includeSidebarHidden: true }
       )
+      const list = projectAgentConversationList(ps, params)
+      const wanted = params.includeUnstarted && (params.state ?? 'done') === 'done'
+      const store = wanted ? await openConversationRecords(runtime) : null
+      return store
+        ? {
+            ...list,
+            agents: [
+              ...list.agents,
+              ...unstartedAgentConversations(ps, store, runtime.getOrchestrationDb())
+            ]
+          }
+        : list
+    }
   }),
   defineMethod({
     name: 'agent.show',
