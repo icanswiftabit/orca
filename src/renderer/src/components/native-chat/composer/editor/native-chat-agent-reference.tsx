@@ -10,6 +10,7 @@ import { Users } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import { useWorkspaceChatPath } from '../../../bots/chats/use-workspace-chat-path'
+import { PATH_SEPARATOR, workspaceChatLabel } from '../../../bots/chats/workspace-chat-label'
 import {
   NativeChatBotChatPickerContext,
   NativeChatBotMentionTargetContext
@@ -27,9 +28,6 @@ import {
 } from '../../../../../../shared/orchestration/mailbox/orchestration-agent-reference'
 import { closeHistory } from '@tiptap/pm/history'
 
-/** Between a path's steps, in the label as on the pill. */
-const PATH_SEPARATOR = ' › '
-
 function AgentReferencePill({ node, selected, editor, getPos }: NodeViewProps): React.JSX.Element {
   const t = useTranslate()
   const stored = String(node.attrs.label)
@@ -40,7 +38,7 @@ function AgentReferencePill({ node, selected, editor, getPos }: NodeViewProps): 
   useEffect(() => watchAgent?.(address), [watchAgent, address])
   const place = picker?.agentPlace ? picker.agentPlace(address) : null
   const path = useWorkspaceChatPath(place)
-  const label = path?.join(PATH_SEPARATOR) ?? stored
+  const label = workspaceChatLabel(stored, path, place)
   const reading = path === undefined
   const [pill] = useState(() => ({}))
   // Layout, so an Enter right after the pick already finds the pill.
@@ -50,12 +48,25 @@ function AgentReferencePill({ node, selected, editor, getPos }: NodeViewProps): 
   )
   useLayoutEffect(() => () => setNativeChatAgentPillLabel(editor, pill, null), [editor, pill])
   useEffect(() => {
-    // Mid-composition the document is the input method's; the send writes the label then.
-    if (label !== stored && editor.isEditable && !editor.view.composing) {
-      writeNativeChatAgentPillLabels(editor)
+    if (label === stored) {
+      return
+    }
+    const write = (): void => {
+      // Mid-composition the document is the input method's.
+      if (editor.isEditable && !editor.view.composing) {
+        writeNativeChatAgentPillLabels(editor)
+      }
+    }
+    write()
+    // One it couldn't write yet still reaches the saved draft with the next edit, or on leaving.
+    editor.on('update', write)
+    editor.on('blur', write)
+    return () => {
+      editor.off('update', write)
+      editor.off('blur', write)
     }
   }, [label, stored, editor])
-  const [first = '', ...rest] = path ?? stored.split(PATH_SEPARATOR)
+  const [first = '', ...rest] = label.split(PATH_SEPARATOR)
   const last = rest.pop()
   const target = useContext(NativeChatBotMentionTargetContext)(place?.bot?.id ?? '')
   const listId = picker?.agentList?.(address) ?? null

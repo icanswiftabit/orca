@@ -14,6 +14,8 @@ import {
 import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
 import { getFolderWorkspaceWorktree } from '../../../../../shared/folder-workspaces/folder-workspace-worktree'
 import { getWorktreeHostIdentity } from '../../../../../shared/worktree/host-qualified-identity'
+import type { WorktreeLineage } from '../../../../../shared/worktree/lineage-types'
+import { getProjectedWorktreeLineage } from '../../../../../shared/worktree/lineage/workspace-lineage-graph'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import {
   useBotLineageChildren,
@@ -24,10 +26,14 @@ import {
 
 const NO_REPOS: Record<string, Worktree[]> = {}
 const NO_FOLDERS: readonly FolderWorkspace[] = []
+const NO_LINEAGE: Record<string, WorktreeLineage> = {}
 const hostOf = (bot: Bot): Bot['hostId'] => bot.hostId
 
 /** A workspace after the ones it is nested under, outermost first. */
 export type WorkspacePath = readonly Worktree[]
+
+/** `cut`: a workspace above `path` isn't loaded in this window. */
+export type SidebarWorkspacePath = { path: WorkspacePath; cut: boolean }
 
 /** A bot's top workspaces, and by workspace id the path to each it holds at any depth. */
 export type BotNestedWorkspaces = {
@@ -106,7 +112,7 @@ function nestedWorkspaces(
 export function useSidebarWorkspacePath(
   enabled: boolean,
   hostId: ExecutionHostId | null
-): (worktreeId: string) => WorkspacePath {
+): (worktreeId: string) => SidebarWorkspacePath {
   const children = useBotLineageChildren(enabled)
   const byRepo = useAppStoreFieldsWhen(
     enabled,
@@ -119,6 +125,12 @@ export function useSidebarWorkspacePath(
     ['folderWorkspaces'],
     selectFolderWorkspaces,
     NO_FOLDERS
+  )
+  const lineage = useAppStoreFieldsWhen(
+    enabled,
+    ['worktreeLineageById'],
+    (state) => state.worktreeLineageById,
+    NO_LINEAGE
   )
   return useMemo(() => {
     const rows = [
@@ -140,7 +152,11 @@ export function useSidebarWorkspacePath(
         path.unshift(row)
         row = parents.get(getWorktreeHostIdentity(row))
       }
-      return path
+      const parentId = path[0] && getProjectedWorktreeLineage(path[0], lineage)?.parentWorktreeId
+      return {
+        path,
+        cut: parentId !== undefined && !rows.some((entry) => entry.id === parentId)
+      }
     }
-  }, [children, byRepo, folders, hostId])
+  }, [children, byRepo, folders, lineage, hostId])
 }

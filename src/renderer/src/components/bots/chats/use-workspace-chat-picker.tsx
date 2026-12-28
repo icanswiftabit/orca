@@ -178,12 +178,14 @@ export function useWorkspaceChatPicker(
             const { worktreeId } = chat.row
             const bot = hostBots.find(({ id }) => nested.get(id)?.paths.has(worktreeId)) ?? null
             const under = bot && nested.get(bot.id)
+            const sidebar = sidebarPath(worktreeId)
             return [
               chat.address,
               {
                 bot,
                 roots: under?.roots ?? [],
-                workspaces: under?.paths.get(worktreeId) ?? sidebarPath(worktreeId),
+                workspaces: under?.paths.get(worktreeId) ?? sidebar.path,
+                sidebar,
                 own: ownStep(chat, offered)
               }
             ]

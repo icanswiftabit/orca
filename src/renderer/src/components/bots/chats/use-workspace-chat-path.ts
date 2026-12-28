@@ -6,14 +6,15 @@ import type { Worktree } from '../../../../../shared/worktree/types'
 import { useBotOwnChatTree } from '../chat-tree/use-bot-chat-tree'
 import { useBotLineLive, useLiveWorkspaceStatuses } from '../work/use-bot-worker-statuses'
 import { useBotStatusWorkers } from '@/lib/bot-own-work'
-import type { WorkspacePath } from './use-bot-nested-workspaces'
+import type { SidebarWorkspacePath, WorkspacePath } from './use-bot-nested-workspaces'
 
 /** Where a workspace's chat sits: the bot it is under, if any, with the bot's top workspaces, the
- *  workspaces above its own, and what its own step says. */
+ *  workspaces above its own, there and in the whole sidebar, and what its own step says. */
 export type WorkspaceChatPlace = {
   bot: Bot | null
   roots: readonly Worktree[]
   workspaces: WorkspacePath
+  sidebar: SidebarWorkspacePath
   own: string
 }
 
