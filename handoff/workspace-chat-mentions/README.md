@@ -89,6 +89,8 @@ window, a copied mention pastes as plain text on purpose (decision 85).
 4. Decide the upstream route, see below.
 5. Split the branch into smaller pull requests.
 
+6. When the job is done, remove this note, see "Remove when done" below.
+
 One small open choice: what a new chat's title shows when its first message starts with a mention
 (decision 91).
 
@@ -100,6 +102,25 @@ not chosen between:
 - **Separate pull requests with only what it lacks (recommended).** Smaller to review, no repeated work.
 - **Build on top of it.** Less code of our own, but it has to wait for that pull request.
 - **Send all of ours.** Nothing to wait for, but it competes with that pull request.
+
+### How it compares on copy and paste
+
+Read from the code of pull request 47667 on 2026-12-28; it was not run.
+
+- It does not handle copying or pasting a chat message, so a pasted mention stays plain text there. Our
+  paste fix is one more thing it lacks, and it belongs in the separate pull requests.
+- It can rebuild a pill from a sent text (`native-chat-agent-reference-restore.ts` and
+  `splitAgentReferenceNotes`). It uses that when a sent message is handed back to the message box, and
+  for a saved answer in the "Other…" field of a bot item's question.
+- That code reads the chat's address from the hidden note at the end of the text. Our Copy button leaves
+  the note out, so it would not work on text copied with our version. Ours remembers the last copy.
+- If it is merged first, check whether its rebuilding code can replace part of ours.
+
+## Remove when done
+
+This folder and the `feat/workspace-chat-mentions-handoff` branch are temporary. The job is done when the
+work is merged upstream, or when the owner drops it. Then delete the branch from the fork, after checking
+that it holds nothing that is not saved elsewhere.
 
 ## Rules
 
