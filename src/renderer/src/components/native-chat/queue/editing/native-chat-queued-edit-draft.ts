@@ -29,10 +29,10 @@ import { promptSkillRefs } from '../../composer/editor/native-chat-prompt-docume
 import {
   promptDocumentText,
   promptTextContent,
-  seedPromptAgentReferences,
   seedPromptSkillReferences,
   withoutImageReferenceNodes
 } from '../../composer/editor/native-chat-prompt-document-text'
+import { seedPromptAgentReferences } from '../../composer/editor/native-chat-prompt-mention-seeds'
 import {
   appendToNativeChatComposerDraft,
   openNativeChatEditDraft,

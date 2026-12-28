@@ -19,13 +19,12 @@ import {
   useNativeChatComposerEditor
 } from './native-chat-composer-editor-owner'
 import Placeholder from '@tiptap/extension-placeholder'
+import { promptLeafText, promptText, promptTextPosition } from './native-chat-prompt-document'
 import {
-  pastePromptContent,
-  promptLeafText,
-  promptText,
-  promptTextPosition
-} from './native-chat-prompt-document'
-import { promptTextContent } from './native-chat-prompt-document-text'
+  pastePromptText,
+  promptMentions,
+  rememberCopiedMentions
+} from '../../paste/native-chat-copied-mentions'
 import { toLfPastedText } from '@/lib/clipboard/clipboard-line-endings'
 import type {
   NativeChatComposerInput,
@@ -136,23 +135,20 @@ function NativePromptEditor({
         if (isNativeChatComposerEditorDisposed(editor)) {
           return false
         }
-        const content = editor.schema.nodeFromJSON(
-          promptTextContent(stripNativeChatAddedText(scopeKey, toLfPastedText(text)))
-        )
-        if (!content) {
-          return false
-        }
-        pastePromptContent(view, content)
+        pastePromptText(view, stripNativeChatAddedText(scopeKey, toLfPastedText(text)))
         return true
       },
       transformPasted: addedSlice.transformPasted,
       handleDrop: addedSlice.handleDrop,
-      clipboardTextSerializer: (slice) =>
-        resolveNativeChatPastedText(
+      clipboardTextSerializer: (slice) => {
+        const text = resolveNativeChatPastedText(
           scopeKey ?? '',
           slice.content.textBetween(0, slice.content.size, '\n', promptLeafText),
           true
         )
+        rememberCopiedMentions(text, promptMentions(slice.content))
+        return text
+      }
     },
     onTransaction: ({ editor: current, transaction, appendedTransactions }, history) => {
       textPositions.apply([transaction, ...appendedTransactions])

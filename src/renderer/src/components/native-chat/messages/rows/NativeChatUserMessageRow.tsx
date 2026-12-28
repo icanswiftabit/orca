@@ -1,5 +1,5 @@
 import { NativeChatSentAgentNames } from '../../NativeChatSentAgentNames'
-import { useContext } from 'react'
+import { useCallback, useContext } from 'react'
 import { NativeChatSetupButton } from '../../host-access/NativeChatSetupButton'
 import { NativeChatTranscriptSignInNotice } from '../../host-access/NativeChatSignInRow'
 import { NativeChatUserBubble } from './NativeChatUserBubble'
@@ -15,6 +15,11 @@ import { NativeChatRewindAction } from '../actions/NativeChatRewindAction'
 import type { NativeChatRewindSurface } from '../actions/use-native-chat-rewind-host'
 import { NativeChatUserMessageBody } from './NativeChatUserMessageBody'
 import { NativeChatCopyButton } from '../actions/NativeChatCopyButton'
+import {
+  rememberCopiedMentions,
+  sentMentions,
+  setSentBubbleBlocks
+} from '../../paste/native-chat-copied-mentions'
 import { NativeChatReplyAction } from '../actions/NativeChatReplyAction'
 import { NativeChatReplyQuoteChip } from '../../composer/reply/NativeChatReplyQuoteChip'
 import { nativeChatReplyQuoteOf } from '../../composer/reply/native-chat-reply-quote'
@@ -48,7 +53,8 @@ function UserMessageMeta({
   messageId,
   timestamp,
   replyable,
-  rewind
+  rewind,
+  mentionBlocks
 }: {
   markdown: string
   messageId: string
@@ -56,6 +62,7 @@ function UserMessageMeta({
   /** Delivered, so its id is the message's own: a sending or not-sent row's id goes away. */
   replyable: boolean
   rewind?: { itemId: string; surface: NativeChatRewindSurface }
+  mentionBlocks: NativeChatMessage['blocks'] | null
 }): React.JSX.Element {
   return (
     <div
@@ -63,7 +70,12 @@ function UserMessageMeta({
       data-native-chat-find-skip
       className={cn('mt-0.5 flex h-6 select-none items-center gap-1', USER_META_REVEAL)}
     >
-      {markdown ? <NativeChatCopyButton text={markdown} /> : null}
+      {markdown ? (
+        <NativeChatCopyButton
+          text={markdown}
+          onCopied={() => rememberCopiedMentions(markdown, sentMentions(mentionBlocks ?? []))}
+        />
+      ) : null}
       {markdown && replyable ? (
         <NativeChatReplyAction source={{ messageId, author: 'user', text: markdown }} />
       ) : null}
@@ -159,6 +171,16 @@ export function NativeChatUserMessageRow({
   // A bot request's answer shows on its card, not as a mailbox pointer.
   const folded = useFoldedIntoBotRequest(from)
   const unfoldedForFind = useContext(NativeChatBotFindUnfoldedContext)
+  // Another's words can hold lines shaped like Orca's routing ones.
+  const mentionBlocks = from || message.asker ? null : message.blocks
+  const bubbleRef = useCallback(
+    (bubble: HTMLDivElement | null) => {
+      if (bubble) {
+        setSentBubbleBlocks(bubble, mentionBlocks ?? [])
+      }
+    },
+    [mentionBlocks]
+  )
   // A Slack message draws its markup; copy keeps `markdown`, its readable form.
   const drawn = message.drawnMarkdown
   if (folded && !unfoldedForFind) {
@@ -218,7 +240,7 @@ export function NativeChatUserMessageRow({
           onRefolded={onRefolded}
         />
       ) : (
-        <NativeChatUserBubble className="select-text">
+        <NativeChatUserBubble className="select-text" bubbleRef={bubbleRef}>
           <NativeChatSentAgentNames message={message}>
             {temporary ? (
               <PendingUserBubbleContent
@@ -287,6 +309,7 @@ export function NativeChatUserMessageRow({
           messageId={message.id}
           timestamp={message.timestamp}
           replyable={replyable}
+          mentionBlocks={mentionBlocks}
           {...(rewindAction ? { rewind: rewindAction } : {})}
         />
       ) : null}

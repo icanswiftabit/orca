@@ -5,6 +5,7 @@ import { Slice, type Node } from '@tiptap/pm/model'
 import type { RefObject } from 'react'
 import type { NativeChatComposerDraft } from '../../drafts/native-chat-composer-draft-storage'
 import { readNativeChatDraftSnapshot } from '../../drafts/native-chat-draft-views'
+import { pastePromptText } from '../../paste/native-chat-copied-mentions'
 import { insertAgentReferences } from './native-chat-agent-reference'
 import {
   waitForNativeChatAgentPillPaths,
@@ -26,7 +27,6 @@ import {
   insertPromptMention,
   NativeChatFileReference,
   NativeChatImageReference,
-  pastePromptContent,
   promptText,
   promptTextOffset,
   promptTextPosition
@@ -159,9 +159,7 @@ export function createNativeChatPromptInput({
     writeAgentLabels: whenLive(() => writeNativeChatAgentPillLabels(editor)),
     waitForAgentLabels: (limitMs, done) => waitForNativeChatAgentPillPaths(editor, limitMs, done),
     // Pastes and dictation come through here; each undoes on its own.
-    insertText: whenLive((text) =>
-      pastePromptContent(editor.view, editor.schema.nodeFromJSON(promptTextContent(text)))
-    ),
+    insertText: whenLive((text) => pastePromptText(editor.view, text)),
     clearValueAndResetUndoHistory: whenLive(() => {
       input.value = ''
       const { doc, selection, plugins } = editor.state

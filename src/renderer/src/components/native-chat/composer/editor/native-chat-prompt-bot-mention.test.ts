@@ -18,6 +18,11 @@ import {
   writeNativeChatDraftCache,
   writeNativeChatDraftDocument
 } from '../../drafts/native-chat-draft-views'
+import {
+  pastePromptText,
+  rememberCopiedMentions,
+  sentMentions
+} from '../../paste/native-chat-copied-mentions'
 import { useNativeChatPickerCompletion } from '../pickers/use-native-chat-picker-completion'
 import { useNativeChatSettledSend } from '../submit/use-native-chat-settled-send'
 import { setNativeChatAgentPillLabel } from './native-chat-agent-pill-labels'
@@ -189,4 +194,37 @@ it('sends a mention with the path its pill shows, though Enter came while the pa
   expect(warn).toHaveBeenCalledOnce()
   warn.mockRestore()
   vi.useRealTimers()
+})
+
+it('gives a pasted mention its chat back only for the very text Orca copied last', () => {
+  let writes = 0
+  vi.stubGlobal('api', { ui: { clipboardWriteRevision: () => writes } })
+  const chat = (id: string) => `orca_session_id:00000000-0000-4000-8000-00000000000${id}`
+  const sent = (words: string, label: string, id: string) =>
+    sentMentions([
+      {
+        type: 'text',
+        text: `${words}\n\n[Orca agent "${label}": ${chat(id)} — message it with orca orchestration send --to ${chat(id)} --subject '<topic>' --body '<message>']`
+      }
+    ])
+  const pasted = (text: string): unknown[] => {
+    editor?.destroy()
+    editor = new Editor({ extensions: nativeChatPromptExtensions(), content: promptDocument('') })
+    pastePromptText(editor.view, text)
+    const parts: unknown[] = []
+    editor.state.doc.firstChild?.forEach((node) => parts.push(node.text ?? node.attrs.address))
+    return parts
+  }
+  const words = '@Bot › docs say hi'
+  const mentions = sent(words, 'Bot › docs', '1')
+  rememberCopiedMentions(words, mentions)
+  expect(pasted(words)).toEqual([chat('1'), ' say hi'])
+  expect(pasted(`${words} again`)).toEqual([`${words} again`])
+  // Two chats under one path: neither may be guessed.
+  writes++
+  rememberCopiedMentions(words, [...mentions, ...sent(words, 'Bot › docs', '2')])
+  expect(pasted(words)).toEqual([words])
+  rememberCopiedMentions(words, mentions)
+  writes++
+  expect(pasted(words)).toEqual([words])
 })

@@ -26,14 +26,27 @@ import {
   toCodeClipboardText,
   withoutRenderedCodeNewline
 } from '@/lib/clipboard/clipboard-line-endings'
+import { rememberCopiedMentions, type CopiedMention } from '../../paste/native-chat-copied-mentions'
 import type { NativeChatContextMenuTarget } from './native-chat-context-menu-target'
 import type { NativeChatRewindSurface } from '../../messages/actions/use-native-chat-rewind-host'
 
-export function NativeChatSelectionCopyMenuItem({ text }: { text: string }): React.JSX.Element {
+export function NativeChatSelectionCopyMenuItem({
+  text,
+  mentions
+}: {
+  text: string
+  mentions: readonly CopiedMention[]
+}): React.JSX.Element {
   const t = useTranslate()
   const failureMessage = t('components.native-chat.composerWorkspace.copyFailed', 'Failed to copy')
   return (
-    <DropdownMenuItem onSelect={() => void copyClipboardText({ text, failureMessage })}>
+    <DropdownMenuItem
+      onSelect={() =>
+        void copyClipboardText({ text, failureMessage }).then(
+          (copied) => copied && rememberCopiedMentions(text, mentions)
+        )
+      }
+    >
       <Copy />
       {t('auto.components.nativeChat.contextMenu.copy', 'Copy')}
       <DropdownMenuShortcut>
@@ -43,9 +56,12 @@ export function NativeChatSelectionCopyMenuItem({ text }: { text: string }): Rea
   )
 }
 
-function copyText(text: string): void {
+function copyText(text: string, mentions: readonly CopiedMention[] = []): void {
   // Best-effort, as the row Copy buttons are: the clipboard can reject when unfocused.
-  window.api.ui.writeClipboardText(text).catch(() => {})
+  window.api.ui.writeClipboardText(text).then(
+    () => rememberCopiedMentions(text, mentions),
+    () => {}
+  )
 }
 
 /** The rows for what was right-clicked: each reuses the action its hover or click surface runs. */
@@ -59,8 +75,16 @@ export function NativeChatContextMenuTargetItems({
   rewind: NativeChatRewindSurface | undefined
 }): React.JSX.Element {
   const t = useTranslate()
-  const { quoteText, link, codeText, messageText, rewindItemId, slackPostedItemId, replyTo } =
-    target
+  const {
+    quoteText,
+    link,
+    codeText,
+    messageText,
+    messageMentions,
+    rewindItemId,
+    slackPostedItemId,
+    replyTo
+  } = target
   const slackMirror = useNativeChatSlackMirrorContext()
   const linkRows = link ? [link.primary, link.alternate, ...(link.secondaryActions ?? [])] : []
   return (
@@ -96,7 +120,7 @@ export function NativeChatContextMenuTargetItems({
         </DropdownMenuItem>
       ) : null}
       {messageText ? (
-        <DropdownMenuItem onSelect={() => copyText(messageText)}>
+        <DropdownMenuItem onSelect={() => copyText(messageText, messageMentions)}>
           <Copy />
           {t('components.native-chat.copyMessage.copy', 'Copy message')}
         </DropdownMenuItem>

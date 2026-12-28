@@ -54,6 +54,7 @@ import {
 import type { NativeChatFileLinkContext } from '../../links/actions/native-chat-file-link-context'
 import type { NativeChatMessageListHandle } from '../../messages/actions/use-native-chat-reveal-latest'
 import type { NativeChatRewindSurface } from '../../messages/actions/use-native-chat-rewind-host'
+import { selectedMentions, type CopiedMention } from '../../paste/native-chat-copied-mentions'
 import { useNativeChatStandaloneMenu } from './use-native-chat-standalone-menu'
 import { useNativeChatShownChat } from '../ownership/use-native-chat-shown-chat'
 import type { NativeChatSessionMenuSource } from './use-native-chat-session-context-actions'
@@ -64,6 +65,7 @@ type NativeChatContextMenuState = {
   shownChat: string | undefined
   point: { x: number; y: number }
   selectedText: string
+  selectedMentions: readonly CopiedMention[]
   canPaste: boolean
   image?: NativeChatCopyImage
   target: NativeChatContextMenuTarget
@@ -167,6 +169,7 @@ export function useNativeChatContextMenu({
     shownChat,
     point: { x: 0, y: 0 },
     selectedText: '',
+    selectedMentions: [],
     canPaste: false,
     target: noNativeChatContextMenuTarget,
     returnFocusTo: null
@@ -209,6 +212,7 @@ export function useNativeChatContextMenu({
       const selectedText = getNativeChatSelectedText(root)
       const missesSelection =
         selectedText !== '' && menuPointMissesSelection(event.clientX, event.clientY)
+      const mentions = missesSelection ? [] : selectedMentions(root)
       // Native menus drop a selection the press missed; editors own theirs, so only a reply's goes.
       if (missesSelection && root && readNativeChatTranscriptSelection(root)) {
         window.getSelection()?.removeAllRanges()
@@ -218,6 +222,7 @@ export function useNativeChatContextMenu({
         shownChat,
         point: { x: event.clientX, y: event.clientY },
         selectedText: missesSelection ? '' : selectedText,
+        selectedMentions: mentions,
         canPaste: isEditableTarget(event.target),
         returnFocusTo: rootRef.current?.ownerDocument.activeElement ?? null,
         image: readNativeChatCopyImage(event.target),
@@ -284,7 +289,12 @@ export function useNativeChatContextMenu({
               {t('components.native-chat.composer.copyImage', 'Copy image')}
             </DropdownMenuItem>
           ) : null}
-          {hasSelection ? <NativeChatSelectionCopyMenuItem text={state.selectedText} /> : null}
+          {hasSelection ? (
+            <NativeChatSelectionCopyMenuItem
+              text={state.selectedText}
+              mentions={state.selectedMentions}
+            />
+          ) : null}
           <NativeChatContextMenuTargetItems
             target={target}
             onQuote={(text) => {

@@ -10,13 +10,15 @@ export function NativeChatCopyButton({
   text,
   label: copyLabel,
   platformLineEndings = false,
-  className
+  className,
+  onCopied
 }: {
   text: string
   /** What this button copies, when it is not the whole message. */
   label?: string
   platformLineEndings?: boolean
   className?: string
+  onCopied?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const [copied, setCopied] = useState(false)
@@ -35,6 +37,7 @@ export function NativeChatCopyButton({
   const handleCopy = useCallback(async () => {
     try {
       await window.api.ui.writeClipboardText(platformLineEndings ? toCodeClipboardText(text) : text)
+      onCopied?.()
       setCopied(true)
       if (resetTimerRef.current !== null) {
         window.clearTimeout(resetTimerRef.current)
@@ -46,7 +49,7 @@ export function NativeChatCopyButton({
     } catch {
       /* best-effort: clipboard can reject when unfocused */
     }
-  }, [platformLineEndings, text])
+  }, [onCopied, platformLineEndings, text])
 
   const label = copied
     ? t('components.native-chat.copyMessage.copied', 'Copied')

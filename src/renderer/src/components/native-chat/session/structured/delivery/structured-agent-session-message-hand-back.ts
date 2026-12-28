@@ -25,9 +25,9 @@ import {
   promptDocumentText,
   promptLeafString,
   promptTextContent,
-  seedPromptAgentReferences,
   seedPromptSkillReferences
 } from '../../../composer/editor/native-chat-prompt-document-text'
+import { seedPromptAgentReferences } from '../../../composer/editor/native-chat-prompt-mention-seeds'
 
 function seedPromptFileReferences(
   document: JSONContent,

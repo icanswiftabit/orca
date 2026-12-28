@@ -1,6 +1,7 @@
 import type { ClipboardEvent, HTMLAttributes, ReactNode, Ref } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { copyNativeChatSelection } from '../../../../shared/native-chat/input/quotes/native-chat-quote-selection'
+import { rememberCopiedMentions, selectedMentions } from './paste/native-chat-copied-mentions'
 import { NativeChatJumpToLatest } from './viewport/scroll/NativeChatJumpToLatest'
 import {
   NativeChatDisclosureContext,
@@ -16,6 +17,12 @@ import {
 function copyNativeChatTranscriptSelection(event: ClipboardEvent<HTMLDivElement>): void {
   const scroller = event.currentTarget.querySelector('[data-native-chat-scroll]')
   copyNativeChatSelection(event, scroller ?? event.currentTarget)
+  rememberCopiedMentions(
+    event.defaultPrevented
+      ? event.clipboardData.getData('text/plain')
+      : String(window.getSelection()),
+    selectedMentions(event.currentTarget)
+  )
 }
 
 /** Every transcript's scroller: disclosures, forwarded visual gestures, selection copy, and Jump to latest. */

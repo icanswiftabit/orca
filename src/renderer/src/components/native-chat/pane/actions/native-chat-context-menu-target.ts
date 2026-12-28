@@ -4,6 +4,7 @@ import type { NativeChatFileLinkContext } from '../../links/actions/native-chat-
 import { nativeChatLinkActions } from '../../links/actions/native-chat-link-target-actions'
 import { readNativeChatQuotableSelection } from '../../../../../../shared/native-chat/input/quotes/native-chat-quote-selection'
 import type { NativeChatMessageListHandle } from '../../messages/actions/use-native-chat-reveal-latest'
+import { drawnMentions, type CopiedMention } from '../../paste/native-chat-copied-mentions'
 import type { NativeChatReplySource } from '../../composer/reply/native-chat-reply-context'
 
 export type NativeChatContextMenuTarget = {
@@ -12,6 +13,7 @@ export type NativeChatContextMenuTarget = {
   link: FileLinkActions | null
   codeText: string | null
   messageText: string | null
+  messageMentions: readonly CopiedMention[]
   rewindItemId: string | null
   /** A message of the owner's posted to the chat's Slack thread, which Delete from Slack takes back. */
   slackPostedItemId: string | null
@@ -24,6 +26,7 @@ export const noNativeChatContextMenuTarget: NativeChatContextMenuTarget = {
   link: null,
   codeText: null,
   messageText: null,
+  messageMentions: [],
   rewindItemId: null,
   slackPostedItemId: null,
   replyTo: null
@@ -76,6 +79,7 @@ export function readNativeChatContextMenuTarget(
         ?.closest('[data-native-chat-code-block]')
         ?.querySelector('[data-native-chat-code-content]')?.textContent || null,
     messageText,
+    messageMentions: messageText ? drawnMentions(messageRow) : [],
     rewindItemId:
       element
         ?.closest('[data-native-chat-rewind-item]')

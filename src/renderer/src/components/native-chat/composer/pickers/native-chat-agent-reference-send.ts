@@ -1,5 +1,6 @@
 import type { JSONContent } from '@tiptap/react'
 import { promptLeafString } from '../editor/native-chat-prompt-document-text'
+import { parseOrcaSessionAddress } from '../../../../../../shared/agent-session/identity/orca-session-address'
 import {
   agentReferenceNote,
   agentReferenceToken,
@@ -57,7 +58,8 @@ export function serializeNativeChatAgentReferences(
       const reference = { label, address, hostKey }
       const literal = agentReferenceToken(reference)
       if (isPublicOrchestrationAddress(address)) {
-        const key = JSON.stringify([hostKey, address])
+        // A pill made from a sent message has no host; a session's address is the same chat on any.
+        const key = parseOrcaSessionAddress(address) ? address : JSON.stringify([hostKey, address])
         let target = selected.get(key)
         if (!target) {
           target = {

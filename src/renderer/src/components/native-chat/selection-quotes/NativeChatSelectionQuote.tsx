@@ -6,6 +6,7 @@ import {
   formatNativeChatQuote,
   readNativeChatQuotableSelection
 } from '../../../../../shared/native-chat/input/quotes/native-chat-quote-selection'
+import { rememberCopiedMentions, selectedMentions } from '../paste/native-chat-copied-mentions'
 import { readNativeChatTranscriptSelection } from './native-chat-transcript-selection'
 import { SelectionAddToChatPopover } from './SelectionAddToChatPopover'
 
@@ -14,10 +15,15 @@ function copyTranscriptSelectionOnSelect(root: HTMLElement): void {
     return
   }
   // Swallowed like the terminal's copy on select: a failed copy leaves the selection to retry.
+  const text = readNativeChatTranscriptSelection(root)
+  const mentions = selectedMentions(root)
   void copySelectedTextFromUserInput({
-    text: readNativeChatTranscriptSelection(root),
+    text,
     writeClipboardText: window.api.ui.writeClipboardText
-  }).catch(() => {})
+  }).then(
+    () => rememberCopiedMentions(text, mentions),
+    () => {}
+  )
 }
 
 /** A box a selection is quoted into: chat's composer, or an item's comment box. */

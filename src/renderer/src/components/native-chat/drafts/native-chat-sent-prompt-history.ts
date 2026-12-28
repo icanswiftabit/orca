@@ -4,9 +4,9 @@ import type { JSONContent } from '@tiptap/react'
 import { splitAgentReferenceNotes } from '../../../../../shared/orchestration/mailbox/orchestration-agent-reference'
 import {
   promptDocumentText,
-  promptTextContent,
-  seedPromptAgentReferences
+  promptTextContent
 } from '../composer/editor/native-chat-prompt-document-text'
+import { seedPromptAgentReferences } from '../composer/editor/native-chat-prompt-mention-seeds'
 import { deriveNativeChatRowContent } from '../../../../../shared/native-chat/transcript/row-content/native-chat-row-content'
 import { stripSentImagePromptMarkers } from '../../../../../shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import { projectNativeChatTranscriptMessages } from '../../../../../shared/native-chat/transcript/native-chat-transcript-projection'

@@ -1,9 +1,6 @@
 import type { JSONContent } from '@tiptap/react'
 import type { AgentJournalSkillRef } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
-import {
-  agentReferenceToken,
-  type AgentReferenceNote
-} from '../../../../../../shared/orchestration/mailbox/orchestration-agent-reference'
+import { agentReferenceToken } from '../../../../../../shared/orchestration/mailbox/orchestration-agent-reference'
 import {
   imageReferenceToken,
   splitImageReferences
@@ -172,38 +169,6 @@ export function promptDocumentText(document: JSONContent): string {
         .join('')
     )
     .join('\n')
-}
-
-/** Turns the `@label`s of a sent message's routing lines back into the pills they were sent from. */
-export function seedPromptAgentReferences(
-  document: JSONContent,
-  notes: readonly AgentReferenceNote[]
-): JSONContent {
-  const byMention = new Map(notes.map((note) => [`@${note.label}`, note]))
-  const pattern = new RegExp(
-    `(${[...byMention.keys()]
-      .sort((a, b) => b.length - a.length)
-      .map((mention) => mention.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
-      .join('|')})`,
-    'u'
-  )
-  const seed = (node: JSONContent): JSONContent => ({
-    ...node,
-    content: node.content?.flatMap((child) =>
-      child.type === 'text'
-        ? (child.text ?? '').split(pattern).flatMap((piece): JSONContent[] => {
-            const note = byMention.get(piece)
-            if (note) {
-              const label = note.label.replace(/\\(.)/g, '$1')
-              const attrs = { label, address: note.address, hostKey: '', agentType: '' }
-              return [{ type: 'nativeChatAgentReference', attrs }]
-            }
-            return piece ? [{ ...child, text: piece }] : []
-          })
-        : [seed(child)]
-    )
-  })
-  return notes.length > 0 ? seed(document) : document
 }
 
 /** The document side of withoutImageReference: each chip goes with one space after it. */
